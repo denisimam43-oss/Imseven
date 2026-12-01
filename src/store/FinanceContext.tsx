@@ -183,6 +183,15 @@ interface FinanceState {
   reopenProject: (projectId: string) => void;
   archiveProject: (projectId: string, archived: boolean) => void;
   deleteProject: (id: string) => boolean; // hanya bisa jika belum ada transaksi
+  // Hapus total (hanya Owner): proyek + semua transaksi dan talangan yang menempel padanya.
+  projectCascade: (projectId: string) => {
+    txCount: number;
+    supportCount: number;
+    income: number;
+    expense: number;
+    lockedCount: number;
+  };
+  deleteProjectCascade: (projectId: string) => { ok: boolean; message: string };
   addExpense: (
     account: RekeningType,
     amount: number,
@@ -778,6 +787,61 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     });
     setProjects((prev) => prev.filter((p) => p.id !== id));
     return true;
+  };
+
+  // Semua yang menempel pada satu proyek: transaksinya (termasuk yang dibatalkan), transfer
+  // alokasi turunannya, dan talangan.
+  const cascadeOf = (id: string) => {
+    const supIds = new Set(supports.filter((x) => x.fromProjectId === id || x.toProjectId === id).map((x) => x.id));
+    const direct = new Set(rawTx.filter((t) => t.projectId === id).map((t) => t.id));
+    const txs = rawTx.filter(
+      (t) => direct.has(t.id) || (t.parentId && direct.has(t.parentId)) || (t.supportId && supIds.has(t.supportId)),
+    );
+    return { supIds, txs };
+  };
+
+  const projectCascade: FinanceState["projectCascade"] = (id) => {
+    const { supIds, txs } = cascadeOf(id);
+    return {
+      txCount: txs.length,
+      supportCount: supIds.size,
+      income: txs.filter((t) => t.type === "INCOME" && !t.voided).reduce((a, t) => a + t.amount, 0),
+      expense: txs.filter((t) => t.type === "EXPENSE" && !t.voided).reduce((a, t) => a + t.amount, 0),
+      lockedCount: txs.filter((t) => isLocked(t.date)).length,
+    };
+  };
+
+  const deleteProjectCascade: FinanceState["deleteProjectCascade"] = (id) => {
+    if (!can("deleteProject")) {
+      denied("deleteProject");
+      return { ok: false, message: "Hanya Owner yang dapat menghapus proyek." };
+    }
+    const pd = projects.find((p) => p.id === id);
+    if (!pd) return { ok: false, message: "Proyek tidak ditemukan." };
+    const { supIds, txs } = cascadeOf(id);
+    if (txs.some((t) => isLocked(t.date))) {
+      return {
+        ok: false,
+        message: "Ada transaksi proyek ini di periode yang sudah tutup buku. Buka kembali periodenya lebih dulu.",
+      };
+    }
+    const info = projectCascade(id);
+    logAudit("PROJECT_DELETE", `Hapus total proyek: ${pd.name} (${txs.length} transaksi, ${supIds.size} talangan)`, {
+      target: id,
+      before: {
+        name: pd.name,
+        totalValue: pd.totalValue,
+        transaksi: txs.length,
+        talangan: supIds.size,
+        uangMasuk: info.income,
+        uangKeluar: info.expense,
+      },
+    });
+    const txIds = new Set(txs.map((t) => t.id));
+    setRawTx((prev) => prev.filter((t) => !txIds.has(t.id)));
+    setSupports((prev) => prev.filter((x) => !supIds.has(x.id)));
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    return { ok: true, message: `"${pd.name}" dihapus beserta ${txs.length} transaksi dan ${supIds.size} talangan.` };
   };
 
   // ---------- Pengeluaran & transfer ----------
@@ -1417,6 +1481,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         reopenProject,
         archiveProject,
         deleteProject,
+        projectCascade,
+        deleteProjectCascade,
         addExpense,
         addTransfer,
         addSupport,
