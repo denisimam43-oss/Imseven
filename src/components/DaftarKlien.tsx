@@ -26,6 +26,7 @@ export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => v
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
 
   const hasData = (id: string) =>
     transactions.some((t) => t.projectId === id) ||
@@ -77,22 +78,20 @@ export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => v
 
   const bulkDelete = () => {
     if (chosen.length === 0) return;
-    const info = chosen.map((p) => ({ p, c: projectCascade(p.id) }));
-    const tx = info.reduce((a, x) => a + x.c.txCount, 0);
-    const masuk = info.reduce((a, x) => a + x.c.income, 0);
-    const keluar = info.reduce((a, x) => a + x.c.expense, 0);
-    const names = chosen.map((p) => `- ${p.name}`).join("\n");
-    const typed = window.prompt(
-      `HAPUS TOTAL ${chosen.length} proyek berikut beserta ${tx} transaksinya?\n${names}\n\nUang masuk yang ikut terhapus: ${formatRupiah(masuk)}\nPengeluaran yang ikut terhapus: ${formatRupiah(keluar)}\n\nSaldo rekening akan berubah. Tindakan ini tidak bisa dibatalkan dari aplikasi.\nKetik HAPUS untuk melanjutkan:`,
-    );
-    if (typed?.trim() !== "HAPUS") return;
+    setConfirmIds(chosen.map((p) => p.id));
+  };
+
+  const runDelete = (ids: string[]) => {
     let ok = 0;
     const gagal: string[] = [];
-    chosen.forEach((p) => {
-      const r = deleteProjectCascade(p.id);
+    ids.forEach((id) => {
+      const p = projects.find((x) => x.id === id);
+      const r = deleteProjectCascade(id);
       if (r.ok) ok += 1;
-      else gagal.push(`${p.name}: ${r.message}`);
+      else gagal.push(`${p?.name ?? id}: ${r.message}`);
     });
+    setConfirmIds(null);
+    setOpenId(null);
     setSelected(new Set());
     setNote(`${ok} proyek dihapus total.${gagal.length ? ` Gagal: ${gagal.join(" | ")}` : ""}`);
   };
@@ -246,7 +245,12 @@ export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => v
             setOpenId(null);
             setNote(msg);
           }}
+          onRequestDelete={(id) => setConfirmIds([id])}
         />
+      )}
+
+      {confirmIds && (
+        <ConfirmDelete ids={confirmIds} onCancel={() => setConfirmIds(null)} onConfirm={() => runDelete(confirmIds)} />
       )}
     </div>
   );
@@ -257,13 +261,15 @@ function Detail({
   onClose,
   onPayment,
   onChanged,
+  onRequestDelete,
 }: {
   project: Project;
   onClose: () => void;
   onPayment: (id: string) => void;
   onChanged: (msg: string) => void;
+  onRequestDelete: (id: string) => void;
 }) {
-  const { transactions, supports, archiveProject, projectCascade, deleteProjectCascade, can } = useFinance();
+  const { transactions, supports, archiveProject, can } = useFinance();
   const s = summarizeProject(project, transactions);
   const tx = transactions
     .filter((t) => t.projectId === project.id)
@@ -359,15 +365,7 @@ function Detail({
             )}
             {can("deleteProject") && (
               <button
-                onClick={() => {
-                  const c = projectCascade(project.id);
-                  const typed = window.prompt(
-                    `HAPUS TOTAL "${project.name}"?\n\nIkut terhapus: ${c.txCount} transaksi, ${c.supportCount} talangan.\nUang masuk: ${formatRupiah(c.income)}\nPengeluaran: ${formatRupiah(c.expense)}\n\nSaldo rekening akan berubah. Tidak bisa dibatalkan dari aplikasi.\nKetik HAPUS untuk melanjutkan:`,
-                  );
-                  if (typed?.trim() !== "HAPUS") return;
-                  const r = deleteProjectCascade(project.id);
-                  onChanged(r.message);
-                }}
+                onClick={() => onRequestDelete(project.id)}
                 className="px-4 py-2 bg-white border border-rose-300 text-rose-700 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Trash2 size={14} /> Hapus total
@@ -380,6 +378,66 @@ function Detail({
               hanya ingin menyembunyikan, pakai Arsipkan.
             </p>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ConfirmDelete({ ids, onCancel, onConfirm }: { ids: string[]; onCancel: () => void; onConfirm: () => void }) {
+  const { projects, projectCascade } = useFinance();
+  const [text, setText] = useState("");
+  const items = ids.map((id) => ({ p: projects.find((x) => x.id === id), c: projectCascade(id) })).filter((x) => x.p);
+  const tx = items.reduce((a, x) => a + x.c.txCount, 0);
+  const sup = items.reduce((a, x) => a + x.c.supportCount, 0);
+  const masuk = items.reduce((a, x) => a + x.c.income, 0);
+  const keluar = items.reduce((a, x) => a + x.c.expense, 0);
+  const ready = text.trim().toUpperCase() === "HAPUS";
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-start justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-rose-200 my-8 overflow-hidden">
+        <div className="px-6 py-4 bg-rose-50 border-b border-rose-100">
+          <h4 className="font-bold text-rose-800">Hapus total {items.length} proyek?</h4>
+        </div>
+        <div className="p-6 space-y-4 text-sm">
+          <ul className="text-xs text-slate-700 list-disc pl-5 space-y-0.5 max-h-32 overflow-y-auto">
+            {items.map((x) => (
+              <li key={x.p!.id}>{x.p!.name}</li>
+            ))}
+          </ul>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
+            <div className="flex justify-between"><span>Transaksi ikut terhapus</span><b>{tx}</b></div>
+            <div className="flex justify-between"><span>Talangan ikut terhapus</span><b>{sup}</b></div>
+            <div className="flex justify-between"><span>Uang masuk terhapus</span><b className="font-mono">{formatRupiah(masuk)}</b></div>
+            <div className="flex justify-between"><span>Pengeluaran terhapus</span><b className="font-mono">{formatRupiah(keluar)}</b></div>
+          </div>
+          <p className="text-xs text-rose-700">
+            Saldo rekening akan berubah dan tindakan ini tidak bisa dibatalkan dari aplikasi. Samakan saldo bank lewat Saldo
+            Pembukaan setelahnya.
+          </p>
+          <label className="block text-xs font-bold text-slate-600">
+            Ketik HAPUS untuk melanjutkan
+            <input
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              autoCapitalize="characters"
+              className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-mono"
+              placeholder="HAPUS"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button onClick={onCancel} className="px-4 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700">
+              Batal
+            </button>
+            <button
+              disabled={!ready}
+              onClick={onConfirm}
+              className="px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Hapus total
+            </button>
+          </div>
         </div>
       </div>
     </div>
