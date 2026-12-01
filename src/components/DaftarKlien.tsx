@@ -20,7 +20,7 @@ const FILTERS: [Filter, string][] = [
  * klik nama klien untuk melihat rincian, uang masuk, biaya, dan tindakannya.
  */
 export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => void }) {
-  const { projects, transactions, supports, archiveProject, deleteProject, can } = useFinance();
+  const { projects, transactions, supports, archiveProject, projectCascade, deleteProjectCascade, can } = useFinance();
   const [filter, setFilter] = useState<Filter>("AKTIF");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -77,31 +77,24 @@ export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => v
 
   const bulkDelete = () => {
     if (chosen.length === 0) return;
-    const deletable = chosen.filter((p) => !hasData(p.id));
-    const blocked = chosen.filter((p) => hasData(p.id));
-    if (deletable.length === 0) {
-      setNote(
-        `Tidak ada yang bisa dihapus. ${blocked.length} proyek terpilih sudah punya transaksi atau talangan, jadi hanya bisa diarsipkan agar jejak keuangannya tetap utuh.`,
-      );
-      return;
-    }
-    const names = deletable.map((p) => `- ${p.name}`).join("\n");
-    if (
-      !window.confirm(
-        `Hapus permanen ${deletable.length} proyek berikut?\n${names}\n${
-          blocked.length ? `\n${blocked.length} proyek lain dilewati karena sudah punya transaksi.` : ""
-        }`,
-      )
-    )
-      return;
+    const info = chosen.map((p) => ({ p, c: projectCascade(p.id) }));
+    const tx = info.reduce((a, x) => a + x.c.txCount, 0);
+    const masuk = info.reduce((a, x) => a + x.c.income, 0);
+    const keluar = info.reduce((a, x) => a + x.c.expense, 0);
+    const names = chosen.map((p) => `- ${p.name}`).join("\n");
+    const typed = window.prompt(
+      `HAPUS TOTAL ${chosen.length} proyek berikut beserta ${tx} transaksinya?\n${names}\n\nUang masuk yang ikut terhapus: ${formatRupiah(masuk)}\nPengeluaran yang ikut terhapus: ${formatRupiah(keluar)}\n\nSaldo rekening akan berubah. Tindakan ini tidak bisa dibatalkan dari aplikasi.\nKetik HAPUS untuk melanjutkan:`,
+    );
+    if (typed?.trim() !== "HAPUS") return;
     let ok = 0;
-    deletable.forEach((p) => {
-      if (deleteProject(p.id)) ok += 1;
+    const gagal: string[] = [];
+    chosen.forEach((p) => {
+      const r = deleteProjectCascade(p.id);
+      if (r.ok) ok += 1;
+      else gagal.push(`${p.name}: ${r.message}`);
     });
     setSelected(new Set());
-    setNote(
-      `${ok} proyek dihapus.${blocked.length ? ` ${blocked.length} proyek dilewati karena sudah punya transaksi (arsipkan saja).` : ""}`,
-    );
+    setNote(`${ok} proyek dihapus total.${gagal.length ? ` Gagal: ${gagal.join(" | ")}` : ""}`);
   };
 
   const open = openId ? projects.find((p) => p.id === openId) : undefined;
@@ -164,7 +157,7 @@ export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => v
             )}
             {can("deleteProject") && (
               <button onClick={bulkDelete} className="px-3 py-1.5 bg-white border border-rose-300 text-rose-700 rounded-lg font-bold inline-flex items-center gap-1">
-                <Trash2 size={13} /> Hapus (hanya yang belum punya transaksi)
+                <Trash2 size={13} /> Hapus total
               </button>
             )}
             <button onClick={() => setSelected(new Set())} className="ml-auto text-slate-500 font-semibold">
@@ -270,7 +263,7 @@ function Detail({
   onPayment: (id: string) => void;
   onChanged: (msg: string) => void;
 }) {
-  const { transactions, supports, archiveProject, deleteProject, can } = useFinance();
+  const { transactions, supports, archiveProject, projectCascade, deleteProjectCascade, can } = useFinance();
   const s = summarizeProject(project, transactions);
   const tx = transactions
     .filter((t) => t.projectId === project.id)
@@ -366,21 +359,25 @@ function Detail({
             )}
             {can("deleteProject") && (
               <button
-                disabled={hasData}
-                title={hasData ? "Sudah punya transaksi atau talangan, hanya bisa diarsipkan" : "Hapus permanen"}
                 onClick={() => {
-                  if (!window.confirm(`Hapus permanen "${project.name}"?`)) return;
-                  if (deleteProject(project.id)) onChanged(`"${project.name}" dihapus.`);
+                  const c = projectCascade(project.id);
+                  const typed = window.prompt(
+                    `HAPUS TOTAL "${project.name}"?\n\nIkut terhapus: ${c.txCount} transaksi, ${c.supportCount} talangan.\nUang masuk: ${formatRupiah(c.income)}\nPengeluaran: ${formatRupiah(c.expense)}\n\nSaldo rekening akan berubah. Tidak bisa dibatalkan dari aplikasi.\nKetik HAPUS untuk melanjutkan:`,
+                  );
+                  if (typed?.trim() !== "HAPUS") return;
+                  const r = deleteProjectCascade(project.id);
+                  onChanged(r.message);
                 }}
-                className="px-4 py-2 bg-white border border-rose-300 text-rose-700 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-4 py-2 bg-white border border-rose-300 text-rose-700 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
               >
-                <Trash2 size={14} /> Hapus
+                <Trash2 size={14} /> Hapus total
               </button>
             )}
           </div>
           {can("deleteProject") && hasData && (
             <p className="text-[11px] text-slate-500">
-              Proyek ini sudah punya transaksi atau talangan, jadi tidak bisa dihapus agar jejak keuangannya tetap utuh. Gunakan Arsipkan.
+              Hapus total ikut menghapus semua transaksi dan talangan proyek ini, sehingga saldo rekening berubah. Kalau
+              hanya ingin menyembunyikan, pakai Arsipkan.
             </p>
           )}
         </div>
