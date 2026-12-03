@@ -25,7 +25,7 @@ import {
   Liability,
   FixedAsset,
 } from "../types";
-import { buildPlan } from "../plan";
+import { buildPlan, policyFor } from "../plan";
 import { LoadingScreen } from "../components/LoginScreen";
 import { PeriodInfo, inPeriod, periodCapacity, periodInfo, periodOfTs, shiftPeriod } from "../calendar";
 import { formatRupiah, generateId } from "../utils";
@@ -44,6 +44,7 @@ import {
 import {
   analyzeProject,
   buildAllocationTransfers,
+  buildPolicyReleaseTransfers,
   computeAllocation,
   computeBalances,
   computeMarketTarget,
@@ -539,6 +540,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       contract: project.totalValue,
       alreadyReceived,
       debtNeed,
+      policy: policyFor(project, settings),
     });
     // Transfer alokasi menjadi ARAHAN: saldo baru berubah setelah admin konfirmasi sudah transfer
     return [income, ...buildAllocationTransfers(income, split, project.name, true)];
@@ -569,6 +571,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (planInput) {
       newProject.category = planInput.category;
       newProject.paymentScheme = planInput.scheme;
+      // Skema baku Seven (60/40 atau 30/30/40) memakai kebijakan DP fokus HPP
+      if (!debtInput && (planInput.scheme === "60_40" || planInput.scheme === "30_30_40")) {
+        newProject.allocPolicy = "DP_HPP";
+      }
       // Rencana otomatis dibuat begitu DP masuk (proyek reguler, bukan utang project)
       if (!debtInput && firstPayment && firstPayment.amount > 0) {
         newProject.plan = buildPlan(planInput.category, planInput.scheme, totalValue, firstPayment.date, planInput.handover);
@@ -743,6 +749,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setProjects((prev) =>
       prev.map((p) => (p.id === projectId ? { ...p, status: "COMPLETED", completedAt: date } : p)),
     );
+    // Kebijakan DP fokus HPP: profit (Rek 4) baru dilepas saat serah terima
+    if (proj) {
+      const pol = policyFor({ ...proj, status: "COMPLETED" }, settings);
+      if (pol) {
+        setTransactions((prev) => {
+          const release = buildPolicyReleaseTransfers(proj, prev, settings.shares, pol, date);
+          return release.length ? [...release, ...prev] : prev;
+        });
+      }
+    }
   };
 
   const reopenProject: FinanceState["reopenProject"] = (projectId) => {

@@ -11,7 +11,7 @@ import {
   REKENING_LABEL,
   SCHEME_LABEL,
 } from "../types";
-import { buildPlan, dpPct, planStatus } from "../plan";
+import { buildPlan, dpPct, planStatus, policyFor } from "../plan";
 import { fmtDay, periodInfo, periodOfTs } from "../calendar";
 import {
   CUSTOM_OPTION,
@@ -49,7 +49,8 @@ function Field({ label, children, hint }: { label: string; children: React.React
   );
 }
 
-function AllocationPreview({ split }: { split: Record<"REK2" | "REK3" | "REK4", number> }) {
+function AllocationPreview({ split, amount }: { split: Record<"REK2" | "REK3" | "REK4", number>; amount?: number }) {
+  const held = amount !== undefined ? Math.round(amount) - (split.REK2 + split.REK3 + split.REK4) : 0;
   return (
     <div className="pl-3 text-[11px] text-slate-600 space-y-0.5">
       {(["REK2", "REK3", "REK4"] as const).map((k) =>
@@ -59,6 +60,12 @@ function AllocationPreview({ split }: { split: Record<"REK2" | "REK3" | "REK4", 
             <span className="font-mono">{formatRupiah(split[k])}</span>
           </div>
         ) : null,
+      )}
+      {held > 0 && (
+        <div className="flex justify-between text-amber-700">
+          <span>• Profit ditahan di Rek 1 sampai serah terima</span>
+          <span className="font-mono">{formatRupiah(held)}</span>
+        </div>
       )}
     </div>
   );
@@ -584,7 +591,16 @@ function ModalBody({
                         <span>Alokasi DP ({((payNum / contractValue) * 100).toFixed(0)}% kontrak):</span>
                         <span className="font-mono">{formatRupiah(payNum)}</span>
                       </div>
-                      <AllocationPreview split={computeAllocation(payNum, shares, { contract: contractValue })} />
+                      <AllocationPreview
+                        amount={payNum}
+                        split={computeAllocation(payNum, shares, {
+                          contract: contractValue,
+                          policy:
+                            !isDebt && (scheme === "60_40" || scheme === "30_30_40")
+                              ? policyFor({ allocPolicy: "DP_HPP", paymentScheme: scheme, status: "ONGOING" }, settings, scheme, true)
+                              : undefined,
+                        })}
+                      />
                     </div>
                   )}
                 </>
@@ -658,7 +674,15 @@ function ModalBody({
                       bahan), baru sisanya ke Rek 3 & Rek 4.
                     </p>
                   )}
-                  <AllocationPreview split={computeAllocation(payNum, shares, { contract: payProject.totalValue, alreadyReceived, debtNeed: payAnalysis?.need })} />
+                  <AllocationPreview
+                    amount={payNum}
+                    split={computeAllocation(payNum, shares, {
+                      contract: payProject.totalValue,
+                      alreadyReceived,
+                      debtNeed: payAnalysis?.need,
+                      policy: policyFor(payProject, settings),
+                    })}
+                  />
                 </div>
               )}
               {payType === "PELUNASAN" && payProjectSupports.length > 0 && (
