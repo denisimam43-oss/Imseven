@@ -140,7 +140,7 @@ function ModalBody({
 
   // Rencana proyek
   const [projCategory, setProjCategory] = useState<ProjectCategory>("REGULER");
-  const [scheme, setScheme] = useState<PaymentScheme>("50_50");
+  const [scheme, setScheme] = useState<PaymentScheme>("60_40");
   const [handoverDate, setHandoverDate] = useState("");
 
   // Talangan: sumber "REK4" | "REK3" | id proyek
@@ -212,7 +212,7 @@ function ModalBody({
     if (activeModal !== "NEW_PAYMENT" || !payProject) return;
     const next = planStatus(payProject, transactions)?.next;
     if (!next) return;
-    setPayType(next.label === "DP" ? "DP" : next.label === "Termin 2" ? "TERMIN" : "PELUNASAN");
+    setPayType(next.label === "DP" ? "DP" : next.label === "DP 2" || next.label === "Termin 2" ? "TERMIN" : "PELUNASAN");
     setPayAmount(String(next.remaining));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProjectId]);

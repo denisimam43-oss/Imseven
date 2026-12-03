@@ -32,19 +32,27 @@ export interface Project {
 }
 
 export type ProjectCategory = "REGULER" | "PREMIUM";
-export type PaymentScheme = "50_50" | "30_40_30";
+// Skema baku Seven: 2 termin = DP 60% + Pelunasan 40%; 3 termin = DP 30% + DP 2 30% + Pelunasan 40%.
+// "50_50" dan "30_40_30" adalah skema lama: tetap terbaca untuk proyek yang sudah ada, tidak ditawarkan lagi.
+export type PaymentScheme = "60_40" | "30_30_40" | "50_50" | "30_40_30";
 
 export const CATEGORY_LABEL: Record<ProjectCategory, string> = {
   REGULER: "Reguler",
   PREMIUM: "Premium / All Interior",
 };
-export const SCHEME_LABEL: Record<PaymentScheme, string> = {
-  "50_50": "DP 50% · Pelunasan 50%",
-  "30_40_30": "DP 30% · Termin 40% · Pelunasan 30%",
+// Pilihan skema yang ditawarkan di form.
+export const SCHEME_LABEL: Partial<Record<PaymentScheme, string>> = {
+  "60_40": "2 termin: DP 60% · Pelunasan 40%",
+  "30_30_40": "3 termin: DP 30% · DP 2 30% · Pelunasan 40%",
 };
+export const LEGACY_SCHEME_LABEL: Partial<Record<PaymentScheme, string>> = {
+  "50_50": "(lama) DP 50% · Pelunasan 50%",
+  "30_40_30": "(lama) DP 30% · Termin 40% · Pelunasan 30%",
+};
+export const isLegacyScheme = (s: PaymentScheme) => s === "50_50" || s === "30_40_30";
 
 export interface PlannedPayment {
-  label: "DP" | "Termin 2" | "Pelunasan";
+  label: "DP" | "DP 2" | "Termin 2" | "Pelunasan";
   pct: number; // persen dari nilai kontrak
   amount: number;
   due: number; // timestamp jatuh tempo
