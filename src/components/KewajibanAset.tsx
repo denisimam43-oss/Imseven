@@ -190,6 +190,34 @@ export function KewajibanAset() {
         <Row label="Kekurangan terhadap target" value={resilience.gap} bold />
       </section>
 
+      {/* KEBIJAKAN DP */}
+      <section className="bg-white border border-slate-200 rounded-2xl p-5">
+        <h3 className="font-bold text-slate-900 text-sm mb-1">Kebijakan alokasi DP (proyek baru)</h3>
+        <p className="text-[11px] text-slate-500 mb-3">
+          DP dipakai untuk bahan, DP labour, cadangan Owner, dan petty cash. Labour sisa, opex sisa, dan profit dari pelunasan.
+          Profit (Rek 4) baru terisi saat serah terima. Berlaku untuk proyek yang dibuat dengan skema 60/40 atau 30/30/40.
+        </p>
+        {([
+          ["DP labour (% dari total labour)", "dpLabourPct", 15, 0, 100],
+          ["Cadangan Owner (% dari sisa DP, sisanya petty cash)", "reserveSharePct", 60, 50, 100],
+        ] as const).map(([label, key, def, min, max]) => (
+          <div key={key} className="flex justify-between items-center py-1.5 gap-3">
+            <span className="text-xs text-slate-600">{label}</span>
+            <input
+              type="number"
+              min={min}
+              max={max}
+              value={settings[key] ?? def}
+              disabled={!can("editSettings")}
+              title={can("editSettings") ? undefined : "Hanya Owner yang dapat mengubah kebijakan"}
+              onChange={(e) => updateSettings({ [key]: Math.min(max, Math.max(min, Number(e.target.value) || 0)) })}
+              className="w-20 border border-slate-200 rounded-lg px-2 py-1 text-sm text-right disabled:bg-slate-50 disabled:text-slate-400"
+            />
+          </div>
+        ))}
+        <p className="text-[11px] text-slate-500 mt-2">Cadangan Owner dijaga selalu lebih besar dari petty cash (minimal 50%).</p>
+      </section>
+
       {/* KEWAJIBAN */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5">
         <h3 className="flex items-center gap-2 font-bold text-slate-900 text-sm mb-3">

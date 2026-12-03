@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { summarizeProject } from "../finance";
+import { policyFill, summarizeProject, isHpp } from "../finance";
+import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
 import type { Project } from "../types";
@@ -269,8 +270,13 @@ function Detail({
   onChanged: (msg: string) => void;
   onRequestDelete: (id: string) => void;
 }) {
-  const { transactions, supports, archiveProject, can } = useFinance();
+  const { transactions, supports, archiveProject, can, settings } = useFinance();
   const s = summarizeProject(project, transactions);
+  const pol = policyFor(project, settings);
+  const fill = pol ? policyFill(project.totalValue, settings.shares, pol, s.received) : undefined;
+  const bahanTarget = fill?.find((b) => b.key === "BAHAN")?.amount ?? 0;
+  const hppSpent = transactions.filter((t) => t.projectId === project.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
+  const releaseOk = hppSpent >= bahanTarget;
   const tx = transactions
     .filter((t) => t.projectId === project.id)
     .sort((a, b) => b.date - a.date);
@@ -319,6 +325,31 @@ function Detail({
             <div className="text-xs text-slate-600 space-y-1 p-3 bg-indigo-50 border border-indigo-100 rounded-xl">
               <div className="flex justify-between"><span>Produksi</span><b>{fmtDay(new Date(pl.productionStart))} – {fmtDay(new Date(pl.productionEnd))}</b></div>
               <div className="flex justify-between"><span>Serah terima (BAST)</span><b>{fmtDay(new Date(pl.handover))}</b></div>
+            </div>
+          )}
+          {fill && (
+            <div className="p-3 border border-slate-200 rounded-xl text-xs">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Alokasi DP dan pelunasan</p>
+              <div className="space-y-1">
+                {fill.map((b) => (
+                  <div key={b.key} className="flex justify-between gap-3">
+                    <span className="text-slate-600">
+                      {b.label} <span className="text-slate-400">({b.stage === "DP" ? "dari DP" : "dari pelunasan"})</span>
+                    </span>
+                    <span className="font-mono">
+                      {formatRupiah(b.key === "PROFIT" && !pol?.handedOver ? 0 : b.filled)} / {formatRupiah(b.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-2">
+                Profit ditahan sampai serah terima. HPP terbeli {formatRupiah(hppSpent)} dari target bahan {formatRupiah(bahanTarget)}.
+              </p>
+              {(fill.find((b) => b.key === "CADANGAN")?.filled ?? 0) + (fill.find((b) => b.key === "PETTY")?.filled ?? 0) > 0 && !releaseOk && (
+                <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                  Cadangan Owner dan petty cash belum boleh dilepas: bahan proyek ini belum terbeli penuh dengan bukti.
+                </p>
+              )}
             </div>
           )}
           {project.clientNotes && <p className="text-xs text-slate-600">Catatan: {project.clientNotes}</p>}

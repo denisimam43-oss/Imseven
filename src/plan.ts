@@ -9,7 +9,7 @@ import {
   ProjectPlan,
   Transaction,
 } from "./types";
-import { isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve } from "./finance";
+import { DpPolicy, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve } from "./finance";
 import {
   addWorkdays,
   atNoon,
@@ -47,6 +47,27 @@ export const SCHEME_PCTS: Record<PaymentScheme, { label: PlannedPayment["label"]
 };
 
 export const dpPct = (scheme: PaymentScheme) => SCHEME_PCTS[scheme][0].pct;
+
+/** Total semua DP (DP + DP 2 / termin sebelum pelunasan) dalam % nilai kontrak. */
+export const dpTotalPct = (scheme: PaymentScheme) =>
+  SCHEME_PCTS[scheme].filter((x) => x.label !== "Pelunasan").reduce((s, x) => s + x.pct, 0);
+
+/** Kebijakan DP fokus HPP hanya untuk proyek yang ditandai saat dibuat (bukan utang project). */
+export function policyFor(
+  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject">,
+  settings: FinanceSettings,
+  scheme: PaymentScheme | undefined = project.paymentScheme,
+  forceOn = false,
+): DpPolicy | undefined {
+  if (!forceOn && project.allocPolicy !== "DP_HPP") return undefined;
+  if (project.isDebtProject || !scheme) return undefined;
+  return {
+    dpPct: dpTotalPct(scheme),
+    dpLabourPct: settings.dpLabourPct ?? 15,
+    reserveSharePct: settings.reserveSharePct ?? 60,
+    handedOver: project.status === "COMPLETED",
+  };
+}
 
 /**
  * Menyusun rencana dari tanggal DP:

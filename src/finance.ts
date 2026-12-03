@@ -133,6 +133,131 @@ function roundSplit(raw: Split, amount: number): Split {
   return r;
 }
 
+// ---------- Kebijakan DP fokus HPP ----------
+
+export interface DpPolicy {
+  dpPct: number; // total DP (semua DP) dalam % nilai kontrak
+  dpLabourPct: number; // % dari total labour yang dibayar dari DP
+  reserveSharePct: number; // porsi cadangan Owner dari sisa DP
+  handedOver: boolean; // sudah serah terima -> profit boleh masuk Rek 4
+}
+
+export type PolicyKey = "BAHAN" | "DP_LABOUR" | "CADANGAN" | "PETTY" | "LABOUR_SISA" | "OPEX_SISA" | "PROFIT";
+export interface PolicyBucket {
+  key: PolicyKey;
+  label: string;
+  account: "REK2" | "REK3" | "REK4";
+  amount: number; // target dalam rupiah untuk seluruh kontrak
+  stage: "DP" | "PELUNASAN";
+}
+
+/** Urutan isi (kumulatif per proyek): bahan -> DP labour -> cadangan Owner -> petty cash -> labour sisa -> opex sisa -> profit. */
+export function policyBuckets(contract: number, shares: AllocationShares, pol: DpPolicy): PolicyBucket[] {
+  const total = shares.bahan + shares.labour + shares.ops + shares.kontingensi + shares.prive + shares.expense + shares.profit || 1;
+  const f = (x: number) => (contract * x) / total;
+  const bahan = f(shares.bahan);
+  const labour = f(shares.labour);
+  const rek3 = f(shares.ops + shares.kontingensi + shares.prive + shares.expense);
+  const profit = f(shares.profit);
+  const dpTotal = (contract * pol.dpPct) / 100;
+  const dpLabour = Math.min(labour, (labour * pol.dpLabourPct) / 100);
+  const residual = Math.max(0, Math.min(rek3, dpTotal - bahan - dpLabour));
+  const cadangan = (residual * Math.min(100, Math.max(0, pol.reserveSharePct))) / 100;
+  return [
+    { key: "BAHAN", label: "Bahan", account: "REK2", amount: bahan, stage: "DP" },
+    { key: "DP_LABOUR", label: "DP labour", account: "REK2", amount: dpLabour, stage: "DP" },
+    { key: "CADANGAN", label: "Cadangan Owner", account: "REK3", amount: cadangan, stage: "DP" },
+    { key: "PETTY", label: "Petty cash operasional", account: "REK3", amount: residual - cadangan, stage: "DP" },
+    { key: "LABOUR_SISA", label: "Labour sisa", account: "REK2", amount: labour - dpLabour, stage: "PELUNASAN" },
+    { key: "OPEX_SISA", label: "Opex sisa", account: "REK3", amount: rek3 - residual, stage: "PELUNASAN" },
+    { key: "PROFIT", label: "Profit", account: "REK4", amount: profit, stage: "PELUNASAN" },
+  ];
+}
+
+/** Isi tiap bucket dari total uang masuk kumulatif sebuah proyek. */
+export function policyFill(contract: number, shares: AllocationShares, pol: DpPolicy, received: number) {
+  let start = 0;
+  return policyBuckets(contract, shares, pol).map((b) => {
+    const filled = Math.max(0, Math.min(received, start + b.amount) - start);
+    start += b.amount;
+    return { ...b, filled };
+  });
+}
+
+/** Membagi uang masuk dengan kebijakan DP fokus HPP. Bagian profit sebelum serah terima tetap di Rek 1. */
+export function computePolicyAllocation(
+  amount: number,
+  shares: AllocationShares,
+  contract: number,
+  alreadyReceived: number,
+  pol: DpPolicy,
+): Split {
+  const before = policyFill(contract, shares, pol, Math.max(0, alreadyReceived));
+  const after = policyFill(contract, shares, pol, Math.max(0, alreadyReceived) + amount);
+  const out = { REK2: 0, REK3: 0, REK4: 0 };
+  after.forEach((b, i) => {
+    if (b.key === "PROFIT" && !pol.handedOver) return;
+    out[b.account] += b.filled - before[i].filled;
+  });
+  // kelebihan di atas nilai kontrak (pekerjaan tambah): proporsional biasa
+  const over = Math.max(0, alreadyReceived + amount - Math.max(alreadyReceived, contract));
+  if (over > 0) {
+    const p = accountShares(shares);
+    out.REK2 += over * p.REK2;
+    out.REK3 += over * p.REK3;
+    out.REK4 += over * (pol.handedOver ? p.REK4 : 0);
+  }
+  const r = { REK2: Math.round(out.REK2), REK3: Math.round(out.REK3), REK4: Math.round(out.REK4) };
+  if (pol.handedOver) {
+    // tidak ada yang ditahan: selisih pembulatan dibereskan seperti alokasi biasa
+    const diff = Math.round(amount) - (r.REK2 + r.REK3 + r.REK4);
+    if (diff !== 0) {
+      if (r.REK4 > 0) r.REK4 += diff;
+      else if (r.REK3 > 0) r.REK3 += diff;
+      else r.REK2 += diff;
+    }
+  }
+  return r; // sebelum serah terima, bagian profit sengaja tidak dialokasikan (tetap di Rek 1)
+}
+
+/** Transfer pelepasan profit saat serah terima: selisih alokasi penuh dikurangi yang sudah ditransfer. */
+export function buildPolicyReleaseTransfers(
+  project: { id: string; name: string; totalValue: number },
+  transactions: Transaction[],
+  shares: AllocationShares,
+  pol: DpPolicy,
+  date: number,
+): Transaction[] {
+  const received = transactions
+    .filter((t) => t.projectId === project.id && isRealIncome(t))
+    .reduce((s, t) => s + t.amount, 0);
+  if (received <= 0) return [];
+  const full = computePolicyAllocation(received, shares, project.totalValue, 0, { ...pol, handedOver: true });
+  const done = { REK2: 0, REK3: 0, REK4: 0 };
+  for (const t of transactions) {
+    if (t.projectId !== project.id || t.type !== "TRANSFER" || t.voided || t.fromAccount !== "REK1") continue;
+    if (t.toAccount === "REK2" || t.toAccount === "REK3" || t.toAccount === "REK4") done[t.toAccount] += t.amount;
+  }
+  const out: Transaction[] = [];
+  (["REK2", "REK3", "REK4"] as const).forEach((k) => {
+    const diff = full[k] - done[k];
+    if (diff > 0)
+      out.push({
+        id: generateId(),
+        date,
+        createdAt: Date.now(),
+        description: `Pelepasan saat serah terima Rek 1 → ${k} - ${project.name}`,
+        type: "TRANSFER",
+        amount: diff,
+        fromAccount: "REK1",
+        toAccount: k,
+        projectId: project.id,
+        pending: true,
+      });
+  });
+  return out;
+}
+
 /**
  * Membagi satu uang masuk ke Rek 2/3/4.
  * - Proyek biasa: BAHAN DULU. Uang masuk (dihitung kumulatif per proyek) mengisi
@@ -146,10 +271,14 @@ function roundSplit(raw: Split, amount: number): Split {
 export function computeAllocation(
   amount: number,
   shares: AllocationShares,
-  opts: { contract?: number; alreadyReceived?: number; debtNeed?: number } = {},
+  opts: { contract?: number; alreadyReceived?: number; debtNeed?: number; policy?: DpPolicy } = {},
 ): Split {
   if (amount <= 0) return { REK2: 0, REK3: 0, REK4: 0 };
   const p = accountShares(shares);
+
+  if (opts.policy && opts.debtNeed === undefined && (opts.contract || 0) > 0) {
+    return computePolicyAllocation(amount, shares, opts.contract || 0, opts.alreadyReceived || 0, opts.policy);
+  }
 
   if (opts.debtNeed !== undefined) {
     const toRek2 = Math.min(amount, Math.max(0, opts.debtNeed));

@@ -28,6 +28,9 @@ export interface Project {
   // ---- Rencana otomatis (dibuat saat DP masuk) ----
   category?: ProjectCategory;
   paymentScheme?: PaymentScheme;
+  // "DP_HPP" = kebijakan DP fokus HPP: DP -> bahan, DP labour, cadangan Owner, petty cash;
+  // opex sisa & profit dari pelunasan; profit (Rek 4) baru terisi saat serah terima.
+  allocPolicy?: "DP_HPP";
   plan?: ProjectPlan;
 }
 
@@ -272,6 +275,8 @@ export interface FinanceSettings {
   openingDate?: number; // tanggal saldo pembukaan sistem (saldo bank pada hari itu)
   contingencyCapPct: number; // plafon kerugian per proyek (% nilai kontrak); di atasnya perlu persetujuan
   emergencyMonths: number; // target dana darurat operasional, dalam bulan kebutuhan tetap
+  dpLabourPct: number; // kebijakan DP: persen dari total labour yang dibayar dari DP (15-20)
+  reserveSharePct: number; // kebijakan DP: porsi cadangan Owner dari sisa DP (sisanya petty cash)
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
@@ -287,6 +292,8 @@ export const DEFAULT_SETTINGS: FinanceSettings = {
   requireEvidence: true,
   contingencyCapPct: 7,
   emergencyMonths: 1,
+  dpLabourPct: 15,
+  reserveSharePct: 60,
 };
 
 // ---------- Log aktivitas (audit trail) ----------
