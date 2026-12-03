@@ -25,6 +25,16 @@ import { isHppCategory } from "./categories";
 // ---------- Rencana proyek ----------
 
 export const SCHEME_PCTS: Record<PaymentScheme, { label: PlannedPayment["label"]; pct: number }[]> = {
+  "60_40": [
+    { label: "DP", pct: 60 },
+    { label: "Pelunasan", pct: 40 },
+  ],
+  "30_30_40": [
+    { label: "DP", pct: 30 },
+    { label: "DP 2", pct: 30 },
+    { label: "Pelunasan", pct: 40 },
+  ],
+  // skema lama (hanya untuk proyek yang sudah ada)
   "50_50": [
     { label: "DP", pct: 50 },
     { label: "Pelunasan", pct: 50 },
@@ -41,7 +51,7 @@ export const dpPct = (scheme: PaymentScheme) => SCHEME_PCTS[scheme][0].pct;
 /**
  * Menyusun rencana dari tanggal DP:
  * kick off = hari kerja DP -> produksi mulai H+1 -> instalasi -> serah terima.
- * Termin 2 (pola 30/40/30) jatuh tempo saat produksi mulai, pelunasan saat serah terima.
+ * DP 2 (pola 30/30/40) jatuh tempo saat produksi mulai, pelunasan saat serah terima.
  */
 export function buildPlan(
   category: ProjectCategory,
@@ -64,7 +74,7 @@ export function buildPlan(
     due:
       x.label === "DP"
         ? atNoon(dpTs).getTime()
-        : x.label === "Termin 2"
+        : x.label === "DP 2" || x.label === "Termin 2"
           ? productionStart.getTime()
           : handover.getTime(),
   }));

@@ -26,6 +26,8 @@ import {
   ProjectCategory,
   RekeningType,
   SCHEME_LABEL,
+  LEGACY_SCHEME_LABEL,
+  isLegacyScheme,
   Transaction,
 } from "../types";
 import { summarizeProject } from "../finance";
@@ -52,13 +54,13 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
   const [filter, setFilter] = useState<ProjectFilter>("ALL");
   const [planEdit, setPlanEdit] = useState<Project | null>(null);
   const [peCategory, setPeCategory] = useState<ProjectCategory>("REGULER");
-  const [peScheme, setPeScheme] = useState<PaymentScheme>("50_50");
+  const [peScheme, setPeScheme] = useState<PaymentScheme>("60_40");
   const [peDp, setPeDp] = useState("");
   const [peHandover, setPeHandover] = useState("");
   const openPlanEdit = (p: Project) => {
     setPlanEdit(p);
     setPeCategory(p.category || "REGULER");
-    setPeScheme(p.paymentScheme || "50_50");
+    setPeScheme(p.paymentScheme || "60_40");
     const firstIncome = transactions
       .filter((t) => t.projectId === p.id && t.type === "INCOME" && !t.supportId && !t.isAdjustment)
       .reduce<number | undefined>((m, t) => (m === undefined || t.date < m ? t.date : m), undefined);
@@ -377,7 +379,7 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
               {(
                 [
                   ["Kategori", peCategory, (v: string) => setPeCategory(v as ProjectCategory), CATEGORY_LABEL],
-                  ["Skema Pembayaran", peScheme, (v: string) => setPeScheme(v as PaymentScheme), SCHEME_LABEL],
+                  ["Skema Pembayaran", peScheme, (v: string) => setPeScheme(v as PaymentScheme), isLegacyScheme(peScheme) ? { ...SCHEME_LABEL, [peScheme]: LEGACY_SCHEME_LABEL[peScheme] } : SCHEME_LABEL],
                 ] as const
               ).map(([label, val, set, opts]) => (
                 <div key={label}>
