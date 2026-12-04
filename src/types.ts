@@ -74,10 +74,10 @@ export interface ProjectPlan {
 export type RekeningType = "REK1" | "REK2" | "REK3" | "REK4";
 
 export const REKENING_LABEL: Record<RekeningType, string> = {
-  REK1: "Rek 1 - Transit / Omset",
-  REK2: "Rek 2 - Lock Proyek (HPP)",
-  REK3: "Rek 3 - Lock OpEx",
-  REK4: "Rek 4 - Lock Profit",
+  REK1: "Rekening Transit",
+  REK2: "Rekening HPP Proyek",
+  REK3: "Rekening Operasional",
+  REK4: "Rekening Profit",
 };
 
 // Data lama (sebelum versi 2). Hanya dipakai untuk migrasi.

@@ -34,7 +34,7 @@ export function ContingencyPanel() {
           <ShieldAlert size={16} /> Dana Tak Terduga per Proyek
         </h4>
         <p className="text-xs text-slate-500 font-medium mt-0.5">
-          Jatah {settings.shares.kontingensi}% nilai kontrak per proyek (satu kantong bersama di Rek 3). Plafon{" "}
+          Jatah {settings.shares.kontingensi}% nilai kontrak per proyek (satu kantong bersama di Rekening Operasional). Plafon{" "}
           {settings.contingencyCapPct}%: di atasnya perlu persetujuan owner dan dihitung kerugian proyek.
         </p>
       </div>

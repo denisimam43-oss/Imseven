@@ -81,8 +81,8 @@ const DebtCard: React.FC<DebtCardProps> = ({ a, rek4, onSupport, onPayment }) =>
           <Row label="2. Kembalikan talangan" v={a.talanganIn} />
           <Row label="3. Sisa bahan belum terdanai" v={Math.max(0, a.need - a.remLabour - a.talanganIn)} />
           <div className="border-t border-slate-200 mt-1 pt-1">
-            <Row label="Masuk Rek 2 (waterfall)" v={a.settlementToRek2} />
-            <Row label="Sisa untuk Rek 3 & Rek 4" v={a.settlementToRek34} cls="text-emerald-700" />
+            <Row label="Masuk Rekening HPP Proyek (waterfall)" v={a.settlementToRek2} />
+            <Row label="Sisa untuk Rekening Operasional & Profit" v={a.settlementToRek34} cls="text-emerald-700" />
             {a.hole > 0 && <Row label="Kekurangan (lubang)" v={a.hole} cls="text-rose-600" />}
           </div>
         </div>
@@ -95,7 +95,7 @@ const DebtCard: React.FC<DebtCardProps> = ({ a, rek4, onSupport, onPayment }) =>
             <ol className="space-y-1.5 list-decimal pl-4 text-slate-600">
               {a.hole > 0 && (
                 <li>
-                  Tutup lubang <Money v={a.hole} cls="text-rose-600" /> dari <b>Dana Pemulihan (Rek 4)</b> — hibah, tidak
+                  Tutup lubang <Money v={a.hole} cls="text-rose-600" /> dari <b>Dana Pemulihan (Rekening Profit)</b> — hibah, tidak
                   perlu dikembalikan.
                 </li>
               )}
@@ -152,19 +152,19 @@ const DebtCard: React.FC<DebtCardProps> = ({ a, rek4, onSupport, onPayment }) =>
             onClick={() => {
               if (
                 window.confirm(
-                  `Pindahkan ${formatRupiah(recoveryAmount)} dari Rek 4 ke Rek 2 sebagai Dana Pemulihan untuk ${a.project.name}?`,
+                  `Pindahkan ${formatRupiah(recoveryAmount)} dari Rekening Profit ke Rekening HPP Proyek sebagai Dana Pemulihan untuk ${a.project.name}?`,
                 )
               )
                 fundFromRecovery(a.project.id, recoveryAmount);
             }}
             className="flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold"
           >
-            <LifeBuoy size={14} /> Tutup lubang dari Rek 4 ({formatRupiah(recoveryAmount)})
+            <LifeBuoy size={14} /> Tutup lubang dari Rekening Profit ({formatRupiah(recoveryAmount)})
           </button>
         )}
         {a.hole > 0 && rek4 <= 0 && (
           <span className="text-[11px] text-rose-700 font-semibold self-center">
-            Rek 4 kosong — lubang ditutup bertahap dari profit proyek berikutnya.
+            Rekening Profit kosong — lubang ditutup bertahap dari profit proyek berikutnya.
           </span>
         )}
         {a.safeTalangan > 0 && (
@@ -232,7 +232,7 @@ export function StrategyPanel({
           <Stat label="Talangan berjalan" value={debt.totalTalanganIn} hint="Wajib kembali saat pelunasan" tone="bg-amber-50 border-amber-100 text-amber-900" />
           <Stat label="Bahan belum terdanai" value={debt.totalMaterialGap} hint="Perlu dana sekarang" tone="bg-slate-50 border-slate-200 text-slate-800" />
           <Stat label="Lubang sebenarnya" value={debt.totalHole} hint="Tidak tertutup pelunasan" tone="bg-rose-50 border-rose-100 text-rose-900" />
-          <Stat label="Dana Pemulihan (Rek 4)" value={balances.rek4} hint="Sumber penutup lubang" tone="bg-emerald-50 border-emerald-100 text-emerald-900" />
+          <Stat label="Dana Pemulihan (Rekening Profit)" value={balances.rek4} hint="Sumber penutup lubang" tone="bg-emerald-50 border-emerald-100 text-emerald-900" />
         </div>
 
         <details className="mt-4 text-xs text-slate-600">
@@ -240,8 +240,8 @@ export function StrategyPanel({
           <ol className="list-decimal pl-5 mt-2 space-y-1 leading-relaxed">
             <li><b>Ukur lubang sebenarnya</b>: kebutuhan bahan + labour + talangan − dana tersedia, dibandingkan sisa tagihan.</li>
             <li><b>Talangan antarproyek hanya sebesar batas aman</b> — bagian yang pasti kembali dari pelunasan penerima.</li>
-            <li><b>Lubang ditutup dari Dana Pemulihan (Rek 4 profit)</b>, bukan dari uang bahan klien lain.</li>
-            <li><b>Pelunasan utang project memakai waterfall</b>: labour → kembalikan talangan → sisa bahan → baru Rek 3 & Rek 4.</li>
+            <li><b>Lubang ditutup dari Dana Pemulihan (Rekening Profit)</b>, bukan dari uang bahan klien lain.</li>
+            <li><b>Pelunasan utang project memakai waterfall</b>: labour → kembalikan talangan → sisa bahan → baru Rekening Operasional & Profit.</li>
             <li><b>Tahan prive & pengambilan profit</b> sampai lubang nol (aplikasi memberi peringatan).</li>
             <li><b>Cicilan lubang masuk ke target omset bulanan</b> agar marketing tahu target sebenarnya.</li>
           </ol>
