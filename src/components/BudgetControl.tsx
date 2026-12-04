@@ -1,6 +1,6 @@
 import React from "react";
 import { useFinance } from "../store/FinanceContext";
-import { isRealIncome, isRealExpense } from "../finance";
+import { isRealIncome, isRealExpense, priveLimit } from "../finance";
 import {
   isContingencyCategory,
   isFixedOpexCategory,
@@ -13,7 +13,8 @@ import { formatRupiah, cn } from "../utils";
 import { ShieldCheck, AlertTriangle } from "lucide-react";
 
 export function BudgetControl() {
-  const { filteredTransactions } = useFinance();
+  const { filteredTransactions, settings } = useFinance();
+  const sh = settings.shares;
 
   // --- Calculations for Budget Locks ---
   const rawOmset = filteredTransactions
@@ -81,18 +82,23 @@ export function BudgetControl() {
 
   const labaBersih = omset - totalExpense;
   const marginActual = omset > 0 ? (labaBersih / omset) * 100 : 0;
-  const targetMargin = 20;
+  const targetMargin = sh.profit + sh.prive;
 
-  // Locks limits
-  const lockHPP = omset * 0.53;
-  const lockKontingensi = omset * 0.02;
-  const lockPrive = omset * 0.02;
-  const lockOpexKantor = omset * 0.03;
-  const lockOpexTetap = omset * 0.2;
+  // Locks limits (mengikuti pengaturan porsi)
+  const pl = priveLimit(omset, {
+    privePct: settings.privePct ?? 10,
+    priveReducedPct: settings.priveReducedPct ?? 5,
+    priveFullOmset: settings.priveFullOmset ?? 300000000,
+  });
+  const lockHPP = (omset * (sh.bahan + sh.labour)) / 100;
+  const lockKontingensi = (omset * sh.kontingensi) / 100;
+  const lockPrive = pl.limit;
+  const lockOpexKantor = settings.monthlyOffice; // pagu per bulan
+  const lockOpexTetap = (omset * sh.expense) / 100;
 
   const budgetCards = [
     {
-      title: "HPP (Lock 53%)",
+      title: `HPP (Lock ${sh.bahan + sh.labour}%)`,
       limit: lockHPP,
       actual: hppSpent,
       isOver: hppSpent > lockHPP && lockHPP > 0,
@@ -100,7 +106,7 @@ export function BudgetControl() {
       color: "amber",
     },
     {
-      title: "Ops Kantor (Lock 3%)",
+      title: `Ops Kantor (${sh.ops}%, pagu ${formatRupiah(settings.monthlyOffice)})`,
       limit: lockOpexKantor,
       actual: opexKantorSpent,
       isOver: opexKantorSpent > lockOpexKantor && lockOpexKantor > 0,
@@ -108,27 +114,27 @@ export function BudgetControl() {
       color: "blue",
     },
     {
-      title: "Kontingensi (Lock 2%)",
+      title: `Tak Terduga (Lock ${sh.kontingensi}%)`,
       limit: lockKontingensi,
       actual: kontingensiSpent,
       isOver: kontingensiSpent > lockKontingensi && lockKontingensi > 0,
-      note: "Overhead & Revisi Lapangan (dari DP)",
+      note: "Kontingensi proyek, perbaikan workshop, revisi",
       color: "indigo",
     },
     {
-      title: "Prive (Lock 2%)",
+      title: `Prive (batas ${pl.pct}% omset)`,
       limit: lockPrive,
       actual: priveSpent,
       isOver: priveSpent > lockPrive && lockPrive > 0,
-      note: "Kunci Opex Prive (dari DP)",
+      note: pl.full ? `Hak ${settings.privePct ?? 10}% per proyek, cair penuh` : `Omset di bawah ${formatRupiah(settings.priveFullOmset ?? 300000000)}: sisa hak ditunda`,
       color: "purple",
     },
     {
-      title: "Biaya Tetap Expense (Lock 20%)",
+      title: `Biaya Tetap Expense (Lock ${sh.expense}%)`,
       limit: lockOpexTetap,
       actual: opexTetapSpent,
       isOver: opexTetapSpent > lockOpexTetap && lockOpexTetap > 0,
-      note: "Sewa Kantor & Salary Staff (dari Pelunasan)",
+      note: "Sewa Kantor & Salary Staff (dari DP)",
       color: "rose",
     },
   ];
@@ -218,12 +224,12 @@ export function BudgetControl() {
           );
         })}
 
-        {/* Margin Kinerja (Lock 20%) */}
+        {/* Margin Kinerja */}
         <div className="bg-slate-900 p-5 rounded-2xl shadow-sm text-white flex flex-col justify-between border border-slate-800">
           <div>
             <div className="flex justify-between items-start mb-2">
               <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider">
-                Margin Laba Bersih (Lock 20%)
+                Margin Laba Bersih (target {targetMargin}%)
               </h4>
               <span
                 className={cn(

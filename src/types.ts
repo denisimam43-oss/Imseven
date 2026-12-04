@@ -28,7 +28,7 @@ export interface Project {
   // ---- Rencana otomatis (dibuat saat DP masuk) ----
   category?: ProjectCategory;
   paymentScheme?: PaymentScheme;
-  // "DP_HPP" = kebijakan DP fokus HPP: DP -> bahan, DP labour, cadangan Owner, petty cash;
+  // "DP_HPP" = kebijakan DP fokus HPP: DP -> bahan, DP labour, petty cash, dana expense, prive di muka, tak terduga;
   // opex sisa & profit dari pelunasan; profit (Rek 4) baru terisi saat serah terima.
   allocPolicy?: "DP_HPP";
   plan?: ProjectPlan;
@@ -276,13 +276,17 @@ export interface FinanceSettings {
   contingencyCapPct: number; // plafon kerugian per proyek (% nilai kontrak); di atasnya perlu persetujuan
   emergencyMonths: number; // target dana darurat operasional, dalam bulan kebutuhan tetap
   dpLabourPct: number; // kebijakan DP: persen dari total labour yang dibayar dari DP (15-20)
-  reserveSharePct: number; // kebijakan DP: porsi cadangan Owner dari sisa DP (sisanya petty cash)
+  privePct: number; // hak prive per proyek (% nilai kontrak); shares.prive % diambil dari DP, sisanya dari profit setelah serah terima
+  priveFullOmset: number; // omset periode minimal agar prive boleh dicairkan penuh
+  priveReducedPct: number; // batas pencairan prive (% omset) selama omset di bawah ambang
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
-  shares: { bahan: 40, labour: 13, ops: 3, kontingensi: 2, prive: 2, expense: 20, profit: 20 },
+  // Kebijakan Des 2026: Rek 2 53 / Rek 3 28 (petty 2, expense 12, prive di muka 4, tak terduga 10) / Rek 4 19.
+  // Margin 23% = profit 19 + prive di muka 4. Prive total 10% kontrak, laba ditahan 13%.
+  shares: { bahan: 40, labour: 13, ops: 2, kontingensi: 10, prive: 4, expense: 12, profit: 19 },
   monthlyExpense: 60000000,
-  monthlyOffice: 13650000,
+  monthlyOffice: 10000000,
   avgProjectValue: 0,
   recoveryMonths: 6,
   slotValue: 30000000,
@@ -293,7 +297,9 @@ export const DEFAULT_SETTINGS: FinanceSettings = {
   contingencyCapPct: 7,
   emergencyMonths: 1,
   dpLabourPct: 15,
-  reserveSharePct: 60,
+  privePct: 10,
+  priveFullOmset: 300000000,
+  priveReducedPct: 5,
 };
 
 // ---------- Log aktivitas (audit trail) ----------

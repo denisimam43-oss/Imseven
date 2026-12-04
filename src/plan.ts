@@ -64,7 +64,6 @@ export function policyFor(
   return {
     dpPct: dpTotalPct(scheme),
     dpLabourPct: settings.dpLabourPct ?? 15,
-    reserveSharePct: settings.reserveSharePct ?? 60,
     handedOver: project.status === "COMPLETED",
   };
 }

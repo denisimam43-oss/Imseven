@@ -9,7 +9,7 @@ import {
 } from "./types";
 import { generateId } from "./utils";
 import { atNoon } from "./calendar";
-import { isHppCategory, isLabourCategory, isMaterialCategory, isOwnerCategory, isReserveCategory } from "./categories";
+import { isHppCategory, isLabourCategory, isMaterialCategory, isOwnerCategory, isPriveCategory, isReserveCategory } from "./categories";
 
 export const ACCOUNTS: RekeningType[] = ["REK1", "REK2", "REK3", "REK4"];
 
@@ -138,11 +138,19 @@ function roundSplit(raw: Split, amount: number): Split {
 export interface DpPolicy {
   dpPct: number; // total DP (semua DP) dalam % nilai kontrak
   dpLabourPct: number; // % dari total labour yang dibayar dari DP
-  reserveSharePct: number; // porsi cadangan Owner dari sisa DP
   handedOver: boolean; // sudah serah terima -> profit boleh masuk Rek 4
 }
 
-export type PolicyKey = "BAHAN" | "DP_LABOUR" | "CADANGAN" | "PETTY" | "LABOUR_SISA" | "OPEX_SISA" | "PROFIT";
+export type PolicyKey =
+  | "BAHAN"
+  | "DP_LABOUR"
+  | "PETTY"
+  | "EXPENSE"
+  | "PRIVE_DP"
+  | "TAK_TERDUGA_DP"
+  | "LABOUR_SISA"
+  | "OPEX_SISA"
+  | "PROFIT";
 export interface PolicyBucket {
   key: PolicyKey;
   label: string;
@@ -151,7 +159,11 @@ export interface PolicyBucket {
   stage: "DP" | "PELUNASAN";
 }
 
-/** Urutan isi (kumulatif per proyek): bahan -> DP labour -> cadangan Owner -> petty cash -> labour sisa -> opex sisa -> profit. */
+/**
+ * Urutan isi (kumulatif per proyek):
+ * DP: bahan -> DP labour -> petty cash -> dana expense -> prive DP -> dana tak terduga
+ * Pelunasan: labour sisa -> sisa Rek 3 (tak terduga) -> profit (ditahan sampai serah terima).
+ */
 export function policyBuckets(contract: number, shares: AllocationShares, pol: DpPolicy): PolicyBucket[] {
   const total = shares.bahan + shares.labour + shares.ops + shares.kontingensi + shares.prive + shares.expense + shares.profit || 1;
   const f = (x: number) => (contract * x) / total;
@@ -161,15 +173,26 @@ export function policyBuckets(contract: number, shares: AllocationShares, pol: D
   const profit = f(shares.profit);
   const dpTotal = (contract * pol.dpPct) / 100;
   const dpLabour = Math.min(labour, (labour * pol.dpLabourPct) / 100);
-  const residual = Math.max(0, Math.min(rek3, dpTotal - bahan - dpLabour));
-  const cadangan = (residual * Math.min(100, Math.max(0, pol.reserveSharePct))) / 100;
+  let residual = Math.max(0, Math.min(rek3, dpTotal - bahan - dpLabour));
+  const take = (x: number) => {
+    const v = Math.min(residual, Math.max(0, x));
+    residual -= v;
+    return v;
+  };
+  const petty = take(f(shares.ops));
+  const expense = take(f(shares.expense));
+  const priveDp = take(f(shares.prive));
+  const tak = take(f(shares.kontingensi));
+  const fromDp = petty + expense + priveDp + tak;
   return [
     { key: "BAHAN", label: "Bahan", account: "REK2", amount: bahan, stage: "DP" },
     { key: "DP_LABOUR", label: "DP labour", account: "REK2", amount: dpLabour, stage: "DP" },
-    { key: "CADANGAN", label: "Cadangan Owner", account: "REK3", amount: cadangan, stage: "DP" },
-    { key: "PETTY", label: "Petty cash operasional", account: "REK3", amount: residual - cadangan, stage: "DP" },
+    { key: "PETTY", label: "Petty cash operasional", account: "REK3", amount: petty, stage: "DP" },
+    { key: "EXPENSE", label: "Dana expense bulanan", account: "REK3", amount: expense, stage: "DP" },
+    { key: "PRIVE_DP", label: "Prive di muka", account: "REK3", amount: priveDp, stage: "DP" },
+    { key: "TAK_TERDUGA_DP", label: "Dana tak terduga", account: "REK3", amount: tak, stage: "DP" },
     { key: "LABOUR_SISA", label: "Labour sisa", account: "REK2", amount: labour - dpLabour, stage: "PELUNASAN" },
-    { key: "OPEX_SISA", label: "Opex sisa", account: "REK3", amount: rek3 - residual, stage: "PELUNASAN" },
+    { key: "OPEX_SISA", label: "Dana tak terduga sisa", account: "REK3", amount: rek3 - fromDp, stage: "PELUNASAN" },
     { key: "PROFIT", label: "Profit", account: "REK4", amount: profit, stage: "PELUNASAN" },
   ];
 }
@@ -256,6 +279,57 @@ export function buildPolicyReleaseTransfers(
       });
   });
   return out;
+}
+
+// ---------- Kebijakan prive per proyek ----------
+
+export interface ProjectPrive {
+  total: number; // hak prive seluruh proyek (privePct x kontrak)
+  dpTarget: number; // bagian dari DP
+  dpAvailable: number; // bagian DP yang uangnya sudah masuk
+  lunasTarget: number; // bagian dari profit pelunasan
+  lunasAvailable: number; // terbuka setelah serah terima dan pelunasan masuk
+  taken: number; // prive yang sudah dicatat untuk proyek ini
+  remaining: number; // boleh diambil sekarang
+}
+
+/** Prive per proyek: privePct dari nilai kontrak; prive.share% dari DP, sisanya dari profit setelah serah terima. */
+export function projectPrive(
+  project: { id: string; totalValue: number },
+  transactions: Transaction[],
+  shares: AllocationShares,
+  privePct: number,
+  fill: (PolicyBucket & { filled: number })[] | undefined,
+  handedOver: boolean,
+): ProjectPrive {
+  const contract = project.totalValue;
+  const total = (contract * Math.max(0, privePct)) / 100;
+  const dpBucket = fill?.find((b) => b.key === "PRIVE_DP");
+  const dpTarget = Math.min(total, dpBucket?.amount ?? 0);
+  const dpAvailable = Math.min(dpTarget, dpBucket?.filled ?? 0);
+  const lunasTarget = Math.max(0, total - dpTarget);
+  const profitBucket = fill?.find((b) => b.key === "PROFIT");
+  const profitShare = profitBucket && profitBucket.amount > 0 ? profitBucket.filled / profitBucket.amount : 0;
+  const lunasAvailable = handedOver ? lunasTarget * profitShare : 0;
+  const taken = transactions
+    .filter((t) => t.projectId === project.id && isRealExpense(t) && !t.voided && isPriveCategory(t.expenseCategory))
+    .reduce((a, t) => a + t.amount, 0);
+  return {
+    total,
+    dpTarget,
+    dpAvailable,
+    lunasTarget,
+    lunasAvailable,
+    taken,
+    remaining: Math.max(0, dpAvailable + lunasAvailable - taken),
+  };
+}
+
+/** Batas pencairan prive per periode: penuh saat omset periode >= ambang, selain itu dibatasi. */
+export function priveLimit(omset: number, settings: { privePct: number; priveReducedPct: number; priveFullOmset: number }) {
+  const full = omset >= settings.priveFullOmset;
+  const pct = full ? settings.privePct : Math.min(settings.privePct, settings.priveReducedPct);
+  return { full, pct, limit: Math.round((Math.max(0, omset) * pct) / 100) };
 }
 
 /**
