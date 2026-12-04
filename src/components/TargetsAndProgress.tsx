@@ -205,7 +205,7 @@ export function TargetsAndProgress() {
             </div>
             <Bar pct={fixedPct} done={fixedPct >= 100} />
             <p className="text-[11px] mt-1.5 text-slate-500">
-              Dari porsi expense + ops yang masuk Rek 3 periode ini. Pelunasan utang project lebih banyak masuk Rek 2
+              Dari porsi expense + ops yang masuk Rekening Operasional periode ini. Pelunasan utang project lebih banyak masuk Rekening HPP Proyek
               (waterfall), jadi porsinya ke biaya tetap lebih kecil.
             </p>
           </div>

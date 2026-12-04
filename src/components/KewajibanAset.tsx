@@ -171,7 +171,7 @@ export function KewajibanAset() {
           </h3>
           <span className={cn("text-[11px] font-bold px-2 py-1 rounded-full border", statusStyle)}>{resilience.status}</span>
         </div>
-        <Row label="Kas bebas (Rek 1 + 3 + 4)" value={resilience.freeCash} hint="Di luar Rek 2 yang dikunci untuk HPP proyek" />
+        <Row label="Kas bebas (Transit + Operasional + Profit)" value={resilience.freeCash} hint="Di luar Rekening HPP Proyek yang dikunci untuk HPP proyek" />
         <Row label="Kebutuhan tetap / bulan" value={resilience.monthlyNeed} hint="Biaya tetap + operasional + cicilan yang belum masuk biaya tetap" />
         <div className="flex justify-between items-baseline py-1.5">
           <span className="text-xs text-slate-600">Bertahan tanpa proyek baru</span>
@@ -388,19 +388,19 @@ function PolicyCard() {
       <h3 className="font-bold text-slate-900 text-sm mb-1">Kebijakan alokasi DP dan prive</h3>
       <p className="text-[11px] text-slate-500 mb-3">
         DP: bahan, DP labour, petty cash, dana expense, prive di muka, lalu dana tak terduga. Pelunasan: labour sisa, sisa dana tak terduga,
-        lalu profit (Rek 4) yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP, sisanya
+        lalu profit ke Rekening Profit, yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP, sisanya
         dari profit setelah serah terima. Berlaku untuk proyek skema 60/40 dan 30/30/40.
       </p>
       <div className="text-xs text-slate-600 p-3 bg-slate-50 rounded-xl border border-slate-100 mb-3">
-        Porsi saat ini: Rek 2 {sh.bahan + sh.labour}% · Rek 3 {rek3}% (petty {sh.ops}, expense {sh.expense}, prive di muka {sh.prive}, tak
-        terduga {sh.kontingensi}) · Rek 4 {sh.profit}%
+        Porsi saat ini: Rekening HPP Proyek {sh.bahan + sh.labour}% · Rekening Operasional {rek3}% (petty {sh.ops}, expense {sh.expense}, prive di muka {sh.prive}, tak
+        terduga {sh.kontingensi}) · Rekening Profit {sh.profit}%
         {!matches && editable && (
           <button
             type="button"
             onClick={() => {
               if (
                 window.confirm(
-                  `Terapkan porsi kebijakan prive 10%?\nRek 2 53% · Rek 3 28% (petty 2, expense 12, prive di muka 4, tak terduga 10) · Rek 4 19%.\nBerlaku untuk uang masuk berikutnya di semua proyek. Alokasi yang sudah tercatat tidak berubah.`,
+                  `Terapkan porsi kebijakan prive 10%?\nRekening HPP Proyek 53% · Rekening Operasional 28% (petty 2, expense 12, prive di muka 4, tak terduga 10) · Rekening Profit 19%.\nBerlaku untuk uang masuk berikutnya di semua proyek. Alokasi yang sudah tercatat tidak berubah.`,
                 )
               )
                 updateSettings({ shares: { ...d }, privePct: 10, priveReducedPct: 5, priveFullOmset: 300000000, monthlyOffice: 10000000 });

@@ -279,28 +279,28 @@ export function generateBalancesCsv(
   const accs: { code: RekeningType; name: string; purpose: string; pct: string; balance: number }[] = [
     {
       code: "REK1",
-      name: "Rekening 1 - Transit & Omset Gateway",
+      name: "Rekening Transit",
       purpose: "Penampungan awal omset klien sebelum dipisah firewall",
       pct: "-",
       balance: b.REK1,
     },
     {
       code: "REK2",
-      name: "Rekening 2 - Lock HPP Proyek",
+      name: "Rekening HPP Proyek",
       purpose: "Anggaran Bahan Baku (40%) + Upah Labour & Tukang (13%)",
       pct: `${settings.shares.bahan + settings.shares.labour}%`,
       balance: b.REK2,
     },
     {
       code: "REK3",
-      name: "Rekening 3 - Lock OpEx & Cadangan",
+      name: "Rekening Operasional",
       purpose: "Operasional Kantor (3%) + Kontingensi (2%) + Prive (2%) + Beban Tetap (20%)",
       pct: `${settings.shares.ops + settings.shares.kontingensi + settings.shares.prive + settings.shares.expense}%`,
       balance: b.REK3,
     },
     {
       code: "REK4",
-      name: "Rekening 4 - Lock Profit & Pemulihan",
+      name: "Rekening Profit",
       purpose: "Laba Bersih Perusahaan & Cadangan Pemulihan Proyek",
       pct: `${settings.shares.profit}%`,
       balance: b.REK4,
@@ -462,7 +462,7 @@ export function generateComprehensiveReportCsv(
   lines.push(formatCsvRow(["Prive & Dividen Pemilik", -pl.ownerDraw, "Pengambilan pemilik, bukan beban usaha"], d));
   lines.push(formatCsvRow(["Cadangan Pajak", -pl.taxReserve, "Disisihkan, bukan beban usaha"], d));
   lines.push(formatCsvRow(["Laba Ditahan", pl.retained, "Laba bersih dikurangi prive/dividen dan cadangan pajak"], d));
-  lines.push(formatCsvRow(["Total Saldo Kas 4 Rekening", bs.cash, "Kas di Rek 1, Rek 2, Rek 3, Rek 4"], d));
+  lines.push(formatCsvRow(["Total Saldo Kas 4 Rekening", bs.cash, "Kas di Rekening Transit, Rekening HPP Proyek, Rekening Operasional, Rekening Profit"], d));
   lines.push(formatCsvRow(["Piutang Klien (Pelunasan)", bs.receivables, "Tagihan proyek selesai yang belum dilunasi"], d));
   lines.push(formatCsvRow(["Proyek Dalam Pengerjaan (WIP)", bs.wip, "Biaya yang telah keluar untuk proyek berjalan"], d));
   lines.push(formatCsvRow(["Total Aset Lancar", bs.cash + bs.receivables + bs.wip, "Kas + Piutang + WIP"], d));
@@ -473,10 +473,10 @@ export function generateComprehensiveReportCsv(
   // SECTION 2: POSISI SALDO 4 REKENING FIREWALL
   lines.push(formatCsvRow(["--- 2. POSISI SALDO 4 REKENING FIREWALL ---"], d));
   lines.push(formatCsvRow(["Rekening", "Nama Rekening", "Peruntukan", "Porsi SOP", "Saldo Saat Ini (IDR)"], d));
-  lines.push(formatCsvRow(["REK1", "Rekening 1 - Transit & Omset", "Penampungan omset sebelum dipisah", "-", b.REK1], d));
-  lines.push(formatCsvRow(["REK2", "Rekening 2 - Lock HPP Proyek", "Bahan baku (40%) & labour (13%)", `${settings.shares.bahan + settings.shares.labour}%`, b.REK2], d));
-  lines.push(formatCsvRow(["REK3", "Rekening 3 - Lock OpEx", "Beban kantor, kontingensi, prive, beban tetap", `${settings.shares.ops + settings.shares.kontingensi + settings.shares.prive + settings.shares.expense}%`, b.REK3], d));
-  lines.push(formatCsvRow(["REK4", "Rekening 4 - Lock Profit", "Laba bersih & pemulihan utang proyek", `${settings.shares.profit}%`, b.REK4], d));
+  lines.push(formatCsvRow(["REK1", "Rekening Transit", "Penampungan omset sebelum dipisah", "-", b.REK1], d));
+  lines.push(formatCsvRow(["REK2", "Rekening HPP Proyek", "Bahan baku (40%) & labour (13%)", `${settings.shares.bahan + settings.shares.labour}%`, b.REK2], d));
+  lines.push(formatCsvRow(["REK3", "Rekening Operasional", "Beban kantor, kontingensi, prive, beban tetap", `${settings.shares.ops + settings.shares.kontingensi + settings.shares.prive + settings.shares.expense}%`, b.REK3], d));
+  lines.push(formatCsvRow(["REK4", "Rekening Profit", "Laba bersih & pemulihan utang proyek", `${settings.shares.profit}%`, b.REK4], d));
   lines.push(formatCsvRow(["TOTAL", "Total Kas Likuid", "Total akumulasi saldo kas", "100%", b.REK1 + b.REK2 + b.REK3 + b.REK4], d));
   lines.push("");
 

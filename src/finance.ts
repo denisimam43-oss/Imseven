@@ -6,6 +6,7 @@ import {
   AllocationShares,
   FinanceSettings,
   Transaction,
+  REKENING_LABEL,
 } from "./types";
 import { generateId } from "./utils";
 import { atNoon } from "./calendar";
@@ -269,7 +270,7 @@ export function buildPolicyReleaseTransfers(
         id: generateId(),
         date,
         createdAt: Date.now(),
-        description: `Pelepasan saat serah terima Rek 1 → ${k} - ${project.name}`,
+        description: `Pelepasan saat serah terima ${REKENING_LABEL.REK1} → ${REKENING_LABEL[k]} - ${project.name}`,
         type: "TRANSFER",
         amount: diff,
         fromAccount: "REK1",
@@ -409,7 +410,7 @@ export function buildAllocationTransfers(
       id: generateId(),
       date: income.date,
       createdAt: Date.now(),
-      description: `Alokasi ${from} → ${k}${projectName ? ` - ${projectName}` : ""}`,
+      description: `Alokasi ${REKENING_LABEL[from as RekeningType] ?? from} → ${REKENING_LABEL[k]}${projectName ? ` - ${projectName}` : ""}`,
       type: "TRANSFER" as const,
       amount: split[k],
       fromAccount: from,
