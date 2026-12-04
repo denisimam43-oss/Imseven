@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { policyFill, summarizeProject, isHpp } from "../finance";
+import { policyFill, projectPrive, summarizeProject, isHpp } from "../finance";
 import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
@@ -277,6 +277,10 @@ function Detail({
   const bahanTarget = fill?.find((b) => b.key === "BAHAN")?.amount ?? 0;
   const hppSpent = transactions.filter((t) => t.projectId === project.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
   const releaseOk = hppSpent >= bahanTarget;
+  const prive = fill ? projectPrive(project, transactions, settings.shares, settings.privePct ?? 10, fill, !!pol?.handedOver) : undefined;
+  const rek3FromDp = (fill ?? [])
+    .filter((b) => b.account === "REK3" && b.stage === "DP")
+    .reduce((a, b) => a + b.filled, 0);
   const tx = transactions
     .filter((t) => t.projectId === project.id)
     .sort((a, b) => b.date - a.date);
@@ -345,10 +349,36 @@ function Detail({
               <p className="text-[11px] text-slate-500 mt-2">
                 Profit ditahan sampai serah terima. HPP terbeli {formatRupiah(hppSpent)} dari target bahan {formatRupiah(bahanTarget)}.
               </p>
-              {(fill.find((b) => b.key === "CADANGAN")?.filled ?? 0) + (fill.find((b) => b.key === "PETTY")?.filled ?? 0) > 0 && !releaseOk && (
+              {rek3FromDp > 0 && !releaseOk && (
                 <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                  Cadangan Owner dan petty cash belum boleh dilepas: bahan proyek ini belum terbeli penuh dengan bukti.
+                  Petty cash, dana expense, dan prive di muka belum boleh dipakai: bahan proyek ini belum terbeli penuh dengan bukti.
                 </p>
+              )}
+              {prive && prive.total > 0 && (
+                <div className="mt-3 pt-2 border-t border-slate-100 space-y-1">
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Prive proyek ({settings.privePct ?? 10}% kontrak)</p>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-600">Dari DP</span>
+                    <span className="font-mono">{formatRupiah(prive.dpAvailable)} / {formatRupiah(prive.dpTarget)}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-600">Dari profit (setelah serah terima)</span>
+                    <span className="font-mono">{formatRupiah(prive.lunasAvailable)} / {formatRupiah(prive.lunasTarget)}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-600">Sudah diambil</span>
+                    <span className="font-mono">{formatRupiah(prive.taken)}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 font-semibold">
+                    <span className="text-slate-700">Boleh diambil sekarang</span>
+                    <span className="font-mono">{formatRupiah(releaseOk ? prive.remaining : Math.max(0, prive.lunasAvailable - prive.taken))}</span>
+                  </div>
+                  {prive.taken > prive.dpAvailable + prive.lunasAvailable && (
+                    <p className="text-[11px] text-rose-600 font-semibold">
+                      Prive proyek ini melebihi hak yang sudah terbuka sebesar {formatRupiah(prive.taken - prive.dpAvailable - prive.lunasAvailable)}.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )}

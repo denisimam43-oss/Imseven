@@ -7,7 +7,11 @@ import {
   AssetCategory,
   LIABILITY_KIND_LABEL,
   LiabilityKind,
+  DEFAULT_SETTINGS,
 } from "../types";
+import { isRealExpense, isRealIncome, priveLimit } from "../finance";
+import { isOfficeOpexCategory, isPriveCategory } from "../categories";
+import { inPeriod, periodOfTs } from "../calendar";
 import {
   accumulatedDepreciation,
   bookValue,
@@ -190,33 +194,8 @@ export function KewajibanAset() {
         <Row label="Kekurangan terhadap target" value={resilience.gap} bold />
       </section>
 
-      {/* KEBIJAKAN DP */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5">
-        <h3 className="font-bold text-slate-900 text-sm mb-1">Kebijakan alokasi DP (proyek baru)</h3>
-        <p className="text-[11px] text-slate-500 mb-3">
-          DP dipakai untuk bahan, DP labour, cadangan Owner, dan petty cash. Labour sisa, opex sisa, dan profit dari pelunasan.
-          Profit (Rek 4) baru terisi saat serah terima. Berlaku untuk proyek yang dibuat dengan skema 60/40 atau 30/30/40.
-        </p>
-        {([
-          ["DP labour (% dari total labour)", "dpLabourPct", 15, 0, 100],
-          ["Cadangan Owner (% dari sisa DP, sisanya petty cash)", "reserveSharePct", 60, 50, 100],
-        ] as const).map(([label, key, def, min, max]) => (
-          <div key={key} className="flex justify-between items-center py-1.5 gap-3">
-            <span className="text-xs text-slate-600">{label}</span>
-            <input
-              type="number"
-              min={min}
-              max={max}
-              value={settings[key] ?? def}
-              disabled={!can("editSettings")}
-              title={can("editSettings") ? undefined : "Hanya Owner yang dapat mengubah kebijakan"}
-              onChange={(e) => updateSettings({ [key]: Math.min(max, Math.max(min, Number(e.target.value) || 0)) })}
-              className="w-20 border border-slate-200 rounded-lg px-2 py-1 text-sm text-right disabled:bg-slate-50 disabled:text-slate-400"
-            />
-          </div>
-        ))}
-        <p className="text-[11px] text-slate-500 mt-2">Cadangan Owner dijaga selalu lebih besar dari petty cash (minimal 50%).</p>
-      </section>
+      {/* KEBIJAKAN DP & PRIVE */}
+      <PolicyCard />
 
       {/* KEWAJIBAN */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5">
@@ -376,5 +355,98 @@ export function KewajibanAset() {
         )}
       </section>
     </div>
+  );
+}
+
+function PolicyCard() {
+  const { settings, updateSettings, can, transactions } = useFinance();
+  const sh = settings.shares;
+  const d = DEFAULT_SETTINGS.shares;
+  const rek3 = sh.ops + sh.kontingensi + sh.prive + sh.expense;
+  const matches = (Object.keys(d) as (keyof typeof d)[]).every((k) => sh[k] === d[k]);
+  const period = periodOfTs(Date.now());
+  const inP = transactions.filter((t) => !t.voided && inPeriod(period, t.date));
+  const omset = inP.filter(isRealIncome).reduce((a, t) => a + t.amount, 0);
+  const priveTaken = inP.filter((t) => isRealExpense(t) && isPriveCategory(t.expenseCategory)).reduce((a, t) => a + t.amount, 0);
+  const office = inP.filter((t) => isRealExpense(t) && isOfficeOpexCategory(t.expenseCategory)).reduce((a, t) => a + t.amount, 0);
+  const lim = priveLimit(omset, {
+    privePct: settings.privePct ?? 10,
+    priveReducedPct: settings.priveReducedPct ?? 5,
+    priveFullOmset: settings.priveFullOmset ?? 300000000,
+  });
+  const editable = can("editSettings");
+  const fields = [
+    ["DP labour (% dari total labour)", "dpLabourPct", 15, 0, 100],
+    ["Prive per proyek (% nilai kontrak)", "privePct", 10, 0, 30],
+    ["Batas pencairan prive saat omset di bawah ambang (% omset)", "priveReducedPct", 5, 0, 30],
+    ["Ambang omset per periode untuk prive penuh (Rp)", "priveFullOmset", 300000000, 0, 100000000000],
+    ["Pagu petty cash operasional per bulan (Rp)", "monthlyOffice", 10000000, 0, 10000000000],
+  ] as const;
+
+  return (
+    <section className="bg-white border border-slate-200 rounded-2xl p-5">
+      <h3 className="font-bold text-slate-900 text-sm mb-1">Kebijakan alokasi DP dan prive</h3>
+      <p className="text-[11px] text-slate-500 mb-3">
+        DP: bahan, DP labour, petty cash, dana expense, prive di muka, lalu dana tak terduga. Pelunasan: labour sisa, sisa dana tak terduga,
+        lalu profit (Rek 4) yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP, sisanya
+        dari profit setelah serah terima. Berlaku untuk proyek skema 60/40 dan 30/30/40.
+      </p>
+      <div className="text-xs text-slate-600 p-3 bg-slate-50 rounded-xl border border-slate-100 mb-3">
+        Porsi saat ini: Rek 2 {sh.bahan + sh.labour}% · Rek 3 {rek3}% (petty {sh.ops}, expense {sh.expense}, prive di muka {sh.prive}, tak
+        terduga {sh.kontingensi}) · Rek 4 {sh.profit}%
+        {!matches && editable && (
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Terapkan porsi kebijakan prive 10%?\nRek 2 53% · Rek 3 28% (petty 2, expense 12, prive di muka 4, tak terduga 10) · Rek 4 19%.\nBerlaku untuk uang masuk berikutnya di semua proyek. Alokasi yang sudah tercatat tidak berubah.`,
+                )
+              )
+                updateSettings({ shares: { ...d }, privePct: 10, priveReducedPct: 5, priveFullOmset: 300000000, monthlyOffice: 10000000 });
+            }}
+            className="mt-2 block bg-slate-900 text-white rounded-lg text-xs font-bold px-3 py-1.5"
+          >
+            Terapkan kebijakan prive 10% (53/28/19)
+          </button>
+        )}
+      </div>
+      {fields.map(([label, key, def, min, max]) => (
+        <div key={key} className="flex justify-between items-center py-1.5 gap-3">
+          <span className="text-xs text-slate-600">{label}</span>
+          <input
+            type="number"
+            min={min}
+            max={max}
+            value={settings[key] ?? def}
+            disabled={!editable}
+            title={editable ? undefined : "Hanya Owner yang dapat mengubah kebijakan"}
+            onChange={(e) => updateSettings({ [key]: Math.min(max, Math.max(min, Number(e.target.value) || 0)) })}
+            className="w-32 border border-slate-200 rounded-lg px-2 py-1 text-sm text-right disabled:bg-slate-50 disabled:text-slate-400"
+          />
+        </div>
+      ))}
+      <div className="mt-3 pt-3 border-t border-slate-100">
+        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Periode {period.key} (cut off 26–25)</p>
+        <Row label="Omset masuk periode ini" value={omset} />
+        <Row
+          label={`Batas pencairan prive (${lim.pct}% omset)`}
+          value={lim.limit}
+          hint={lim.full ? "Omset sudah di atas ambang: prive penuh" : "Omset di bawah ambang: sisa hak prive ditunda"}
+        />
+        <Row label="Prive dicairkan periode ini" value={priveTaken} />
+        <Row label="Petty cash operasional terpakai" value={office} hint={`Pagu ${formatRupiah(settings.monthlyOffice)}`} />
+        {priveTaken > lim.limit && (
+          <p className="flex items-center gap-1 text-[11px] text-rose-600 font-semibold mt-1">
+            <AlertTriangle size={12} /> Prive periode ini melebihi batas pencairan {formatRupiah(priveTaken - lim.limit)}.
+          </p>
+        )}
+        {office > settings.monthlyOffice && (
+          <p className="flex items-center gap-1 text-[11px] text-amber-700 font-semibold mt-1">
+            <AlertTriangle size={12} /> Petty cash melebihi pagu {formatRupiah(office - settings.monthlyOffice)}.
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
