@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import logo from "../assets/logo.png";
+import { databaseId } from "../firebase";
 import { useAuth } from "../auth/AuthContext";
 
 const inputCls =
@@ -130,7 +131,7 @@ export function LoginScreen() {
 }
 
 export function NoRoleScreen() {
-  const { pendingEmail, signOut } = useAuth();
+  const { pendingEmail, pendingUid, roleError, signOut } = useAuth();
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center">
@@ -139,6 +140,15 @@ export function NoRoleScreen() {
           Akun <b>{pendingEmail}</b> sudah terdaftar, tetapi belum diberi peran (Owner, Finance & Client Relation, atau
           Akuntan). Minta owner menambahkan peran akun ini di Firebase, lalu login ulang.
         </p>
+        <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl text-left text-[11px] text-slate-600 space-y-1 break-all">
+          <div>
+            Database: <b>{databaseId || "-"}</b> &middot; koleksi <b>users</b>
+          </div>
+          <div>
+            UID: <b className="select-all">{pendingUid || "-"}</b>
+          </div>
+          {roleError && <div className="text-red-600">Galat: {roleError}</div>}
+        </div>
         <button
           onClick={() => signOut()}
           className="mt-6 px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold uppercase tracking-wider"

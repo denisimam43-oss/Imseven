@@ -46,6 +46,8 @@ export const firebaseEnabled = !!(config.apiKey && config.projectId && config.ap
 let app: FirebaseApp | undefined;
 let authInstance: Auth | undefined;
 let dbInstance: Firestore | undefined;
+/** Nama database Firestore yang dipakai (untuk ditampilkan saat diagnosa). */
+export let databaseId = "";
 
 if (firebaseEnabled) {
   app = initializeApp(config);
@@ -53,7 +55,9 @@ if (firebaseEnabled) {
   // Database bernama (mis. "seven-finance") bila bukan database bawaan "(default)".
   // Project Firebase dipakai bersama aplikasi AI Studio lain, jadi Seven Finance memakai
   // database sendiri "seven-finance" agar aturan keamanan & datanya tidak bercampur.
-  const databaseId = pick(env.VITE_FIREBASE_DATABASE_ID, applet.firestoreDatabaseId) ?? "seven-finance";
+  // Sengaja tidak memakai firestoreDatabaseId dari AI Studio, karena AI Studio bisa
+  // mengarahkannya ke database otomatisnya sendiri.
+  databaseId = pick(env.VITE_FIREBASE_DATABASE_ID) ?? "seven-finance";
   dbInstance =
     databaseId === "(default)"
       ? initializeFirestore(app, { ignoreUndefinedProperties: true })
