@@ -40,7 +40,8 @@ Aplikasi otomatis membaca `firebase-applet-config.json` yang dibuat Google AI St
 2. Tekan **Deploy app** (Cloud Run). Catat link aplikasinya (mis. `https://xxxx.run.app`).
 3. Firebase **Authentication > Settings > Authorized domains**: tambahkan domain link tersebut.
 Variabel `VITE_FIREBASE_*` (file .env) tetap didukung dan menimpa isi file JSON bila diisi.
-Jika memakai database bernama (bukan `(default)`), isi `VITE_FIREBASE_DATABASE_ID`.
+Database yang dipakai: **`seven-finance`** (bukan `(default)`, karena project ini dipakai bersama aplikasi lain).
+Buat lewat Firestore > Create database dengan Database ID `seven-finance`. Ubah lewat `VITE_FIREBASE_DATABASE_ID` bila perlu.
 
 ## 6. Pindahkan data lama
 Login sebagai Owner dari perangkat yang datanya paling lengkap. Akan muncul banner

@@ -51,10 +51,13 @@ if (firebaseEnabled) {
   app = initializeApp(config);
   authInstance = getAuth(app);
   // Database bernama (mis. "seven-finance") bila bukan database bawaan "(default)".
-  const databaseId = pick(env.VITE_FIREBASE_DATABASE_ID, applet.firestoreDatabaseId);
-  dbInstance = databaseId
-    ? initializeFirestore(app, { ignoreUndefinedProperties: true }, databaseId)
-    : initializeFirestore(app, { ignoreUndefinedProperties: true });
+  // Project Firebase dipakai bersama aplikasi AI Studio lain, jadi Seven Finance memakai
+  // database sendiri "seven-finance" agar aturan keamanan & datanya tidak bercampur.
+  const databaseId = pick(env.VITE_FIREBASE_DATABASE_ID, applet.firestoreDatabaseId) ?? "seven-finance";
+  dbInstance =
+    databaseId === "(default)"
+      ? initializeFirestore(app, { ignoreUndefinedProperties: true })
+      : initializeFirestore(app, { ignoreUndefinedProperties: true }, databaseId);
 }
 
 export const auth = authInstance as Auth;
