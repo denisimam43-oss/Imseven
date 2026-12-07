@@ -16,7 +16,6 @@ import { AuditPanel } from "./AuditPanel";
 import { useAuth } from "../auth/AuthContext";
 import { Modals, ModalType } from "./Modals";
 import { CsvExportModal, ReportExportType } from "./CsvExportModal";
-import { GoogleDrivePanel } from "./GoogleDrivePanel";
 import {
   PlusCircle,
   ArrowDownRight,
@@ -35,7 +34,6 @@ import {
   ShieldAlert,
   LifeBuoy,
   BookLock,
-  HardDrive,
   ClipboardCheck,
   User,
 } from "lucide-react";
@@ -51,7 +49,7 @@ export function Dashboard() {
     setModal(m);
   };
   const [activeTab, setActiveTab] = useState<
-    "ALL" | "OVERVIEW" | "RECAP" | "STRATEGY" | "PROJECTS" | "SUPPORTS" | "EXPENSES" | "AUDIT" | "DRIVE"
+    "ALL" | "OVERVIEW" | "RECAP" | "STRATEGY" | "PROJECTS" | "SUPPORTS" | "EXPENSES" | "AUDIT"
   >("ALL");
 
   const [csvModalOpen, setCsvModalOpen] = useState(false);
@@ -506,18 +504,6 @@ export function Dashboard() {
           Audit & Persetujuan
           {pendingApprovals.length > 0 && <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />}
         </button>
-        <button
-          onClick={() => setActiveTab("DRIVE")}
-          className={cn(
-            "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap",
-            activeTab === "DRIVE"
-              ? "bg-slate-900 text-white shadow-sm"
-              : "text-slate-600 hover:bg-slate-100"
-          )}
-        >
-          <HardDrive size={14} />
-          Google Drive
-        </button>
       </div>
 
       {/* TAB CONTENT: OVERVIEW */}
@@ -569,9 +555,6 @@ export function Dashboard() {
 
       {/* TAB CONTENT: AUDIT (tidak ikut "Semua Tampilan" agar tidak terlalu panjang) */}
       {activeTab === "AUDIT" && <AuditPanel />}
-
-      {/* TAB CONTENT: GOOGLE DRIVE (tidak ikut "Semua Tampilan" karena perlu masuk Google terpisah) */}
-      {activeTab === "DRIVE" && <GoogleDrivePanel />}
 
       {/* Modals Provider */}
       <Modals activeModal={modal} close={() => setModal(null)} initialProjectId={modalProjectId} />
