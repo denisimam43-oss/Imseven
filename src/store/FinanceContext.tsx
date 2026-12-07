@@ -60,6 +60,7 @@ import {
   summarizeProject,
   buildOpeningTransactions,
 } from "../finance";
+import { uiAlert } from "../dialog";
 
 const KEY_PROJECTS = "seven_interior_projects_v3";
 const KEY_TRANSACTIONS = "seven_interior_transactions_v3";
@@ -417,7 +418,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   // ---------- Jejak audit ----------
   const denied = (action: Action) => {
-    window.alert(ACTION_DENIED[action]);
+    void uiAlert(ACTION_DENIED[action]);
   };
 
   // Setiap transaksi baru diberi nama penginput; yang diubah diberi nama pengubah.

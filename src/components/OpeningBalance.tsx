@@ -5,6 +5,7 @@ import { ACCOUNTS, computeBalancesAsOf } from "../finance";
 import { shiftPeriod } from "../calendar";
 import { REKENING_LABEL, RekeningType } from "../types";
 import { formatDate, formatRupiah, fromDateInput, toDateInput } from "../utils";
+import { uiConfirm } from "../dialog";
 
 const inputCls =
   "w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-navy-500";
@@ -37,14 +38,14 @@ export function OpeningBalance() {
   };
   const allFilled = ACCOUNTS.every((k) => parsed(k) !== null);
 
-  const save = () => {
+  const save = async () => {
     if (!allFilled) return;
     const targets = Object.fromEntries(ACCOUNTS.map((k) => [k, parsed(k) as number])) as Record<
       RekeningType,
       number
     >;
     const totalDiff = ACCOUNTS.reduce((s, k) => s + (targets[k] - appBalances[k]), 0);
-    const ok = window.confirm(
+    const ok = await uiConfirm(
       `Samakan saldo aplikasi dengan saldo bank per ${formatDate(dateTs, "dd MMM yyyy")}?\n` +
         `Selisih total ${formatRupiah(totalDiff)} akan dicatat sebagai "Saldo Pembukaan" ` +
         `(bukan omset atau biaya). Pastikan angka diambil dari mutasi bank.`,

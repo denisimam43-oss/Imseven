@@ -6,6 +6,7 @@ import { formatDate, formatRupiah, cn } from "../utils";
 import { ROLE_LABEL } from "../types";
 import { isRealExpense, isRealIncome } from "../finance";
 import { inPeriod } from "../calendar";
+import { uiAlert, uiConfirm, uiPrompt } from "../dialog";
 
 const card = "bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden";
 const head = "px-6 py-4 border-b border-slate-100 flex items-center gap-3";
@@ -93,10 +94,10 @@ export function AuditPanel() {
                     </button>
                     {t.approval === "PENDING" && (
                       <button
-                        onClick={() => {
-                          const note = window.prompt("Alasan menolak (wajib):");
+                        onClick={async () => {
+                          const note = await uiPrompt("Alasan menolak (wajib):");
                           if (note === null) return;
-                          if (note.trim().length < 5) return alert("Alasan penolakan wajib diisi (minimal 5 karakter).");
+                          if (note.trim().length < 5) return void uiAlert("Alasan penolakan wajib diisi (minimal 5 karakter).");
                           rejectExpense(t.id, note.trim());
                         }}
                         className="px-3 py-2 bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold uppercase tracking-wider rounded-xl"
@@ -223,7 +224,7 @@ export function AuditPanel() {
                 <button
                   onClick={() => {
                     const n = Number(limitInput);
-                    if (!n || n < 0) return alert("Nominal tidak valid.");
+                    if (!n || n < 0) return void uiAlert("Nominal tidak valid.");
                     updateSettings({ approvalLimit: n });
                   }}
                   className="px-3 py-2 bg-slate-900 text-white font-bold uppercase tracking-wider rounded-xl"
@@ -241,10 +242,10 @@ export function AuditPanel() {
                 className="mt-0.5"
                 disabled={!can("editSettings")}
                 checked={settings.requireEvidence}
-                onChange={(e) => {
+                onChange={async (e) => {
                   if (
                     !e.target.checked &&
-                    !window.confirm(
+                    !await uiConfirm(
                       "Matikan kewajiban bukti? Hanya untuk sementara saat mengisi data lama. Nyalakan lagi setelah selesai.",
                     )
                   )

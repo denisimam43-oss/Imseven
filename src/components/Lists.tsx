@@ -35,6 +35,7 @@ import { categoryGroups, isStandardCategory } from "../categories";
 import { planStatus } from "../plan";
 import { fmtDay } from "../calendar";
 import { downloadCsv, generateTransactionsCsv } from "../csvExport";
+import { uiAlert, uiConfirm, uiPrompt } from "../dialog";
 
 type ProjectFilter = "ALL" | "ONGOING" | "COMPLETED" | "ARCHIVED";
 
@@ -278,10 +279,10 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
                   )}
                   {!project.archived && project.status === "COMPLETED" && (
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         if (project.completedAt && isLocked(project.completedAt))
-                          return alert("Serah terima ini ada di periode yang sudah tutup buku, jadi tidak bisa dibatalkan.");
-                        if (window.confirm(`Batalkan status serah terima "${project.name}"? Pendapatannya akan kembali belum diakui.`))
+                          return void uiAlert("Serah terima ini ada di periode yang sudah tutup buku, jadi tidak bisa dibatalkan.");
+                        if (await uiConfirm(`Batalkan status serah terima "${project.name}"? Pendapatannya akan kembali belum diakui.`))
                           reopenProject(project.id);
                       }}
                       className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors"
@@ -301,10 +302,10 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
                   )}
                   {can("deleteProject") && (
                   <button
-                    onClick={() => {
-                      if (!window.confirm(`Hapus proyek "${project.name}"?`)) return;
+                    onClick={async () => {
+                      if (!await uiConfirm(`Hapus proyek "${project.name}"?`)) return;
                       if (!deleteProject(project.id)) {
-                        alert(
+                        void uiAlert(
                           "Proyek ini sudah punya transaksi, jadi tidak bisa dihapus agar jejak keuangan tetap utuh. Gunakan tombol Arsip.",
                         );
                       }
@@ -355,7 +356,7 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
               <button
                 onClick={() => {
                   const ts = fromDateInput(handoverDate);
-                  if (isLocked(ts)) return alert("Tanggal ini ada di periode yang sudah tutup buku. Pilih tanggal di periode berjalan.");
+                  if (isLocked(ts)) return void uiAlert("Tanggal ini ada di periode yang sudah tutup buku. Pilih tanggal di periode berjalan.");
                   completeProject(handover.id, ts);
                   setHandover(null);
                 }}
@@ -497,12 +498,12 @@ export function TransactionHistory() {
     const data: Partial<Transaction> = { description: editDesc, amount: editAmount };
     if (editEvidence.trim() !== (t.evidenceUrl || "")) {
       if (editEvidence.trim() && !/^https?:\/\//i.test(editEvidence.trim()))
-        return alert("Link bukti harus diawali http:// atau https://");
+        return void uiAlert("Link bukti harus diawali http:// atau https://");
       data.evidenceUrl = editEvidence.trim() || undefined;
     }
     if (editDate !== toDateInput(t.date)) data.date = fromDateInput(editDate);
     if (data.date !== undefined && isLocked(data.date))
-      return alert("Tanggal baru masuk periode yang sudah tutup buku. Pilih tanggal di periode berjalan.");
+      return void uiAlert("Tanggal baru masuk periode yang sudah tutup buku. Pilih tanggal di periode berjalan.");
     if (t.type === "EXPENSE") {
       data.expenseCategory = editCategory;
       data.expenseAccount = editAccount;
@@ -681,15 +682,15 @@ export function TransactionHistory() {
                           </button>
                           {can("void") && (
                           <button
-                            onClick={() => {
+                            onClick={async () => {
                               const msg =
                                 t.type === "INCOME"
                                   ? "Batalkan uang masuk ini beserta transfer alokasinya?\n\nTulis alasan pembatalan (wajib):"
                                   : "Batalkan transaksi ini?\n\nTulis alasan pembatalan (wajib):";
-                              const reason = window.prompt(msg);
+                              const reason = await uiPrompt(msg);
                               if (reason === null) return;
                               const res = voidTransaction(t.id, reason);
-                              if (!res.ok) alert(res.message);
+                              if (!res.ok) void uiAlert(res.message);
                             }}
                             className="text-rose-500 hover:text-rose-700 p-1 hover:bg-rose-50 rounded transition-colors"
                             title="Batalkan Transaksi (dengan alasan)"

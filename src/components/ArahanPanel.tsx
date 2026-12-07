@@ -6,6 +6,7 @@ import { analyzeProject } from "../finance";
 import { planStatus } from "../plan";
 import { atNoon, fmtDay, PeriodInfo, shiftPeriod } from "../calendar";
 import { Compass, ArrowRight, CheckCircle2, HandCoins, Hammer, CalendarCheck, AlertTriangle, BookLock } from "lucide-react";
+import { uiAlert } from "../dialog";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -183,7 +184,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
                   </ul>
                   <button
                     onClick={() => {
-                      if (isLocked(confirmTs)) return alert("Tanggal transfer ada di periode yang sudah tutup buku.");
+                      if (isLocked(confirmTs)) return void uiAlert("Tanggal transfer ada di periode yang sudah tutup buku.");
                       confirmTransfers(g.items.map((t) => t.id), confirmTs);
                     }}
                     className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold"

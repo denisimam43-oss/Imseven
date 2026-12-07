@@ -3,6 +3,7 @@ import { useFinance } from "../store/FinanceContext";
 import { cn, formatDate, formatRupiah, fromDateInput, toDateInput } from "../utils";
 import { DebtAnalysis } from "../finance";
 import { AlertTriangle, CheckCircle2, LifeBuoy, ShieldCheck, Pencil, X, Check } from "lucide-react";
+import { uiConfirm } from "../dialog";
 
 const Money = ({ v, cls }: { v: number; cls?: string }) => (
   <span className={cn("font-mono font-bold", cls)}>{formatRupiah(v)}</span>
@@ -149,9 +150,9 @@ const DebtCard: React.FC<DebtCardProps> = ({ a, rek4, onSupport, onPayment }) =>
       <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap gap-2">
         {recoveryAmount > 0 && (
           <button
-            onClick={() => {
+            onClick={async () => {
               if (
-                window.confirm(
+                await uiConfirm(
                   `Pindahkan ${formatRupiah(recoveryAmount)} dari Rekening Profit ke Rekening HPP Proyek sebagai Dana Pemulihan untuk ${a.project.name}?`,
                 )
               )
@@ -187,8 +188,8 @@ const DebtCard: React.FC<DebtCardProps> = ({ a, rek4, onSupport, onPayment }) =>
           <Pencil size={13} /> Estimasi
         </button>
         <button
-          onClick={() => {
-            if (window.confirm(`Lepas status Utang Project untuk ${a.project.name}?`)) setDebtStatus(a.project.id, false);
+          onClick={async () => {
+            if (await uiConfirm(`Lepas status Utang Project untuk ${a.project.name}?`)) setDebtStatus(a.project.id, false);
           }}
           className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-500"
         >

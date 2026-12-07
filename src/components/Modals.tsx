@@ -26,6 +26,7 @@ import { contingencyAfter } from "../contingency";
 import { formatRupiah, fromDateInput, toDateInput } from "../utils";
 import { analyzeProject, computeAllocation, isRealIncome, outstandingSupportFor } from "../finance";
 import { useAuth } from "../auth/AuthContext";
+import { uiAlert, uiConfirm } from "../dialog";
 
 export type ModalType =
   | "NEW_PROJECT"
@@ -228,11 +229,11 @@ function ModalBody({
   const evidenceOk = (): boolean => {
     const v = evidence.trim();
     if (v && !/^https?:\/\//i.test(v)) {
-      alert("Link bukti harus diawali http:// atau https:// (mis. link Google Drive).");
+      void uiAlert("Link bukti harus diawali http:// atau https:// (mis. link Google Drive).");
       return false;
     }
     if (settings.requireEvidence && !v) {
-      alert("Link bukti wajib diisi (nota atau bukti transfer). Unggah fotonya ke Google Drive lalu tempel linknya.");
+      void uiAlert("Link bukti wajib diisi (nota atau bukti transfer). Unggah fotonya ke Google Drive lalu tempel linknya.");
       return false;
     }
     return true;
@@ -244,25 +245,25 @@ function ModalBody({
     const usesDate =
       activeModal !== "CHANGE_PASSWORD" && !(activeModal === "NEW_PROJECT" && !isDebt && !withDp);
     if (usesDate && isLocked(ts)) {
-      return alert(
+      return void uiAlert(
         `Tanggal ${date} masuk periode yang sudah TUTUP BUKU. Catat dengan tanggal di periode berjalan, atau minta owner membuka kembali periode itu.`,
       );
     }
 
     if (activeModal === "CHANGE_PASSWORD") {
-      if (password.length < 8) return alert("Kata sandi minimal 8 karakter.");
-      if (password !== confirmPassword) return alert("Konfirmasi sandi baru tidak cocok.");
+      if (password.length < 8) return void uiAlert("Kata sandi minimal 8 karakter.");
+      if (password !== confirmPassword) return void uiAlert("Konfirmasi sandi baru tidak cocok.");
       try {
         await changePassword(password);
       } catch (err) {
-        return alert(err instanceof Error ? err.message : "Gagal mengubah sandi.");
+        return void uiAlert(err instanceof Error ? err.message : "Gagal mengubah sandi.");
       }
-      alert("Kata sandi berhasil diubah.");
+      void uiAlert("Kata sandi berhasil diubah.");
       return close();
     }
 
     if (activeModal === "NEW_PROJECT") {
-      if (!contractValue) return alert("Nilai kontrak tidak valid.");
+      if (!contractValue) return void uiAlert("Nilai kontrak tidak valid.");
       if ((withDp || isDebt) && payNum > 0 && !isDebt && !evidenceOk()) return;
       addProject(
         name,
@@ -293,8 +294,8 @@ function ModalBody({
     }
 
     if (activeModal === "NEW_PAYMENT") {
-      if (!payProject) return alert("Pilih proyek terlebih dahulu.");
-      if (!payNum) return alert("Nominal pembayaran tidak valid.");
+      if (!payProject) return void uiAlert("Pilih proyek terlebih dahulu.");
+      if (!payNum) return void uiAlert("Nominal pembayaran tidak valid.");
       if (!evidenceOk()) return;
       receivePayment({
         projectId: payProject.id,
@@ -310,7 +311,7 @@ function ModalBody({
     }
 
     const num = parseNum(value);
-    if (!num) return alert("Nilai nominal tidak valid.");
+    if (!num) return void uiAlert("Nilai nominal tidak valid.");
 
     if (activeModal === "NEW_EXPENSE") {
       if (!evidenceOk()) return;
@@ -319,11 +320,11 @@ function ModalBody({
       let extra: { lossCause?: LossCause; overCap?: boolean } | undefined;
       if (isContingencyCategory(finalCategory)) {
         const proj = activeProjects.find((p) => p.id === selectedProjectId);
-        if (!proj) return alert("Biaya kontingensi wajib ditautkan ke proyek agar jatah per proyek bisa dihitung.");
-        if (!lossCause) return alert("Pilih sebab biaya tak terduga ini.");
+        if (!proj) return void uiAlert("Biaya kontingensi wajib ditautkan ke proyek agar jatah per proyek bisa dihitung.");
+        if (!lossCause) return void uiAlert("Pilih sebab biaya tak terduga ini.");
         const after = contingencyAfter(proj, transactions, settings, num);
         if (after.level === "LEWAT_PLAFON") {
-          const ok = window.confirm(
+          const ok = await uiConfirm(
             `Dengan biaya ini, kontingensi ${proj.name} menjadi ${formatRupiah(after.used)}, melewati plafon ${formatRupiah(after.now.cap)} (${settings.contingencyCapPct}% nilai kontrak).\n\nDi atas plafon perlu persetujuan owner dan dihitung sebagai kerugian proyek, bukan beban dana bersama. Disarankan diambil dari Rekening Profit.\n\nOwner sudah menyetujui?`,
           );
           if (!ok) return;
@@ -331,7 +332,7 @@ function ModalBody({
         } else {
           if (
             after.level === "HABIS" &&
-            !window.confirm(
+            !await uiConfirm(
               `Jatah kontingensi ${proj.name} (${formatRupiah(after.now.allowance)}) akan habis terpakai (${formatRupiah(after.used)}). Selisihnya memakai dana kontingensi bersama.\n\nTetap catat?`,
             )
           )
@@ -342,7 +343,7 @@ function ModalBody({
       if (
         takesProfit &&
         debt.totalHole > 0 &&
-        !window.confirm(
+        !await uiConfirm(
           `Masih ada lubang utang project ${formatRupiah(debt.totalHole)}.\nStrategi pemulihan menyarankan menahan prive/pengambilan profit sampai lubang tertutup.\n\nTetap catat pengeluaran ini?`,
         )
       )
@@ -351,22 +352,22 @@ function ModalBody({
         (num > settings.approvalLimit || takesProfit) && actor.role !== "OWNER";
       if (
         needsOwner &&
-        !window.confirm(
+        !await uiConfirm(
           `Pengeluaran ini perlu persetujuan owner (${takesProfit ? "prive/dividen" : `di atas ${formatRupiah(settings.approvalLimit)}`}).\nTetap dicatat dengan status "Menunggu owner"?`,
         )
       )
         return;
       addExpense(account, num, name, finalCategory, selectedProjectId || undefined, ts, evidence.trim() || undefined, extra);
     } else if (activeModal === "NEW_TRANSFER") {
-      if (account === toAccount) return alert("Rekening asal dan tujuan tidak boleh sama.");
+      if (account === toAccount) return void uiAlert("Rekening asal dan tujuan tidak boleh sama.");
       addTransfer(account, toAccount, num, name, ts);
     } else if (activeModal === "NEW_SUPPORT") {
-      if (supportSource === toProjectId) return alert("Sumber dan penerima talangan tidak boleh sama.");
+      if (supportSource === toProjectId) return void uiAlert("Sumber dan penerima talangan tidak boleh sama.");
       if (
         supportLender &&
         targetAnalysis &&
         num > targetAnalysis.safeTalangan &&
-        !window.confirm(
+        !await uiConfirm(
           `Talangan ${formatRupiah(num)} melebihi batas aman ${formatRupiah(targetAnalysis.safeTalangan)}.\nBagian di atas batas ini tidak akan bisa dikembalikan dari pelunasan ${targetAnalysis.project.name}, sehingga proyek ${supportLender.name} ikut kekurangan dana (gali lubang tutup lubang).\n\nTetap lanjutkan?`,
         )
       )

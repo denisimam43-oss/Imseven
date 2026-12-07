@@ -4,6 +4,7 @@ import { formatRupiah, cn } from "../utils";
 import { computePeriodRecap, forecast } from "../plan";
 import { fmtDay, inPeriod, shiftPeriod } from "../calendar";
 import { BookLock, ChevronLeft, ChevronRight, Lock, LockOpen } from "lucide-react";
+import { uiAlert, uiConfirm } from "../dialog";
 
 function Row({ label, value, bold, neg, hint }: { label: string; value: number; bold?: boolean; neg?: boolean; hint?: string }) {
   return (
@@ -241,8 +242,8 @@ export function PeriodRecap() {
           )}
           {isLastClosed && can("reopenPeriod") && (
             <button
-              onClick={() => {
-                if (window.confirm(`Buka kembali periode ${period.label}? Lakukan hanya untuk koreksi, lalu tutup lagi.`)) reopenPeriod();
+              onClick={async () => {
+                if (await uiConfirm(`Buka kembali periode ${period.label}? Lakukan hanya untuk koreksi, lalu tutup lagi.`)) reopenPeriod();
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 hover:bg-white"
             >
@@ -251,9 +252,9 @@ export function PeriodRecap() {
           )}
           {finished && !r.closed && can("closePeriod") && (
             <button
-              onClick={() => {
-                if (!window.confirm(`Tutup buku periode ${period.label}? Setelah ini angka periode tersebut terkunci.`)) return;
-                alert(closePeriod(period.key).message);
+              onClick={async () => {
+                if (!await uiConfirm(`Tutup buku periode ${period.label}? Setelah ini angka periode tersebut terkunci.`)) return;
+                void uiAlert(closePeriod(period.key).message);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider"
             >

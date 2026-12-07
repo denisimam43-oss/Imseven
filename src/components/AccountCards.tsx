@@ -4,6 +4,7 @@ import { formatRupiah } from "../utils";
 import { Wallet, Briefcase, Building2, TrendingUp, Edit2, Check, X } from "lucide-react";
 import { RekeningType } from "../types";
 import { OpeningBalance } from "./OpeningBalance";
+import { uiAlert, uiConfirm, uiPrompt } from "../dialog";
 
 const CARDS: {
   key: RekeningType;
@@ -62,22 +63,22 @@ export function AccountCards() {
   };
   const total = balances.rek1 + balances.rek2 + balances.rek3 + balances.rek4;
 
-  const save = (key: RekeningType) => {
+  const save = async (key: RekeningType) => {
     const n = Number(editValue.replace(/[^\d-]/g, ""));
     if (Number.isNaN(n)) return;
     const diff = n - value[key];
     if (
       diff !== 0 &&
-      !window.confirm(
+      !await uiConfirm(
         `Sesuaikan saldo ${key} menjadi ${formatRupiah(n)}?\nSelisih ${formatRupiah(diff)} akan dicatat sebagai "Penyesuaian Saldo" (bukan omset/biaya). Lakukan hanya setelah mencocokkan dengan saldo bank.`,
       )
     )
       return;
     let reason: string | undefined;
     if (diff !== 0) {
-      const input = window.prompt("Tulis penyebab selisih (wajib, minimal 5 karakter). Contoh: biaya admin bank, nota belum dicatat.");
+      const input = await uiPrompt("Tulis penyebab selisih (wajib, minimal 5 karakter). Contoh: biaya admin bank, nota belum dicatat.");
       if (input === null) return;
-      if (input.trim().length < 5) return alert("Penyebab selisih wajib diisi agar penyesuaian bisa ditelusuri.");
+      if (input.trim().length < 5) return void uiAlert("Penyebab selisih wajib diisi agar penyesuaian bisa ditelusuri.");
       reason = input.trim();
     }
     adjustBalance(key, n, reason);

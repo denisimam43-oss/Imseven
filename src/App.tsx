@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import { FinanceProvider } from './store/FinanceContext';
 import { Dashboard } from './components/Dashboard';
 import { LoadingScreen, LoginScreen, NoRoleScreen } from './components/LoginScreen';
+import { DialogHost } from './dialog';
 
 function Gate() {
   const { status } = useAuth();
@@ -26,6 +27,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Gate />
+      <DialogHost />
     </AuthProvider>
   );
 }

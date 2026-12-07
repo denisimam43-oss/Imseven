@@ -6,6 +6,7 @@ import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
 import type { Project } from "../types";
+import { uiConfirm } from "../dialog";
 
 type Filter = "AKTIF" | "ONGOING" | "COMPLETED" | "ARCHIVED";
 
@@ -69,9 +70,9 @@ export function DaftarKlien({ onPayment }: { onPayment: (projectId: string) => v
 
   const chosen = projects.filter((p) => selected.has(p.id));
 
-  const bulkArchive = (archived: boolean) => {
+  const bulkArchive = async (archived: boolean) => {
     if (chosen.length === 0) return;
-    if (!window.confirm(`${archived ? "Arsipkan" : "Pulihkan"} ${chosen.length} proyek terpilih?`)) return;
+    if (!await uiConfirm(`${archived ? "Arsipkan" : "Pulihkan"} ${chosen.length} proyek terpilih?`)) return;
     chosen.forEach((p) => archiveProject(p.id, archived));
     setSelected(new Set());
     setNote(`${chosen.length} proyek ${archived ? "diarsipkan" : "dipulihkan"}.`);
