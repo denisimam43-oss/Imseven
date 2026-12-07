@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import logo from "../assets/logo.png";
+import logo from "../assets/logo-mark.png";
 import { AccountCards } from "./AccountCards";
 import { FinancialSummary } from "./FinancialSummary";
 import { BudgetControl } from "./BudgetControl";
@@ -129,13 +129,13 @@ export function Dashboard() {
           <img
             src={logo}
             alt="Seven Interior"
-            className="w-12 h-12 shrink-0 rounded-xl object-contain bg-white border border-slate-200 p-1"
+            className="w-14 h-14 shrink-0 rounded-2xl object-contain bg-white border border-slate-200 p-1.5"
           />
-          <div className="min-w-0 leading-tight">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
-              SEVEN INTERIOR
+          <div className="min-w-0 border-l border-slate-200 pl-3.5 font-brand leading-none">
+            <h1 className="text-[17px] sm:text-lg font-medium text-slate-900 tracking-[0.24em] uppercase truncate">
+              Seven Interior
             </h1>
-            <p className="text-[11px] font-bold text-sky-700 uppercase tracking-[0.2em] mt-0.5">
+            <p className="text-[10px] sm:text-[11px] font-normal text-slate-500 uppercase tracking-[0.34em] mt-2">
               Finance Division
             </p>
           </div>
