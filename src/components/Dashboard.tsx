@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import logo from "../assets/logo.png";
 import { AccountCards } from "./AccountCards";
 import { FinancialSummary } from "./FinancialSummary";
 import { BudgetControl } from "./BudgetControl";
@@ -115,62 +116,16 @@ export function Dashboard() {
 
   const lastBackup = Number(localStorage.getItem("seven_interior_last_backup") || 0);
   const backupStale = syncMode === "local" && Date.now() - lastBackup > 7 * 24 * 3600 * 1000;
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    const savedLogo = localStorage.getItem("appLogo");
-    if (savedLogo) {
-      setLogoUrl(savedLogo);
-    }
-  }, []);
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setLogoUrl(base64);
-        localStorage.setItem("appLogo", base64);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
       {/* Header Area */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div className="flex items-center gap-4">
-          <div className="relative group shrink-0">
-            {logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="Logo"
-                className="w-14 h-14 rounded-2xl object-contain bg-white border border-slate-200 shadow-sm"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-navy-700 to-navy-500 border border-slate-200 flex items-center justify-center shadow-sm">
-                <span className="text-white font-extrabold text-xl tracking-tighter">
-                  7
-                </span>
-              </div>
-            )}
-            <label
-              className="absolute inset-0 flex items-center justify-center bg-black/60 text-white opacity-0 group-hover:opacity-100 cursor-pointer rounded-2xl transition-opacity"
-              title="Upload Logo Perusahaan"
-            >
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleLogoUpload}
-              />
-              <span className="text-[9px] font-bold uppercase tracking-wider">
-                UBAH
-              </span>
-            </label>
-          </div>
+          <img
+            src={logo}
+            alt="Seven Interior"
+            className="w-14 h-14 shrink-0 rounded-2xl object-contain bg-white border border-slate-200 shadow-sm"
+          />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">
