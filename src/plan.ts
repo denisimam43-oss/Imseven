@@ -9,7 +9,7 @@ import {
   ProjectPlan,
   Transaction,
 } from "./types";
-import { isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve } from "./finance";
+import { DpPolicy, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve } from "./finance";
 import {
   addWorkdays,
   atNoon,
@@ -25,6 +25,16 @@ import { isHppCategory } from "./categories";
 // ---------- Rencana proyek ----------
 
 export const SCHEME_PCTS: Record<PaymentScheme, { label: PlannedPayment["label"]; pct: number }[]> = {
+  "60_40": [
+    { label: "DP", pct: 60 },
+    { label: "Pelunasan", pct: 40 },
+  ],
+  "30_30_40": [
+    { label: "DP", pct: 30 },
+    { label: "DP 2", pct: 30 },
+    { label: "Pelunasan", pct: 40 },
+  ],
+  // skema lama (hanya untuk proyek yang sudah ada)
   "50_50": [
     { label: "DP", pct: 50 },
     { label: "Pelunasan", pct: 50 },
@@ -38,10 +48,30 @@ export const SCHEME_PCTS: Record<PaymentScheme, { label: PlannedPayment["label"]
 
 export const dpPct = (scheme: PaymentScheme) => SCHEME_PCTS[scheme][0].pct;
 
+/** Total semua DP (DP + DP 2 / termin sebelum pelunasan) dalam % nilai kontrak. */
+export const dpTotalPct = (scheme: PaymentScheme) =>
+  SCHEME_PCTS[scheme].filter((x) => x.label !== "Pelunasan").reduce((s, x) => s + x.pct, 0);
+
+/** Kebijakan DP fokus HPP hanya untuk proyek yang ditandai saat dibuat (bukan utang project). */
+export function policyFor(
+  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject">,
+  settings: FinanceSettings,
+  scheme: PaymentScheme | undefined = project.paymentScheme,
+  forceOn = false,
+): DpPolicy | undefined {
+  if (!forceOn && project.allocPolicy !== "DP_HPP") return undefined;
+  if (project.isDebtProject || !scheme) return undefined;
+  return {
+    dpPct: dpTotalPct(scheme),
+    dpLabourPct: settings.dpLabourPct ?? 15,
+    handedOver: project.status === "COMPLETED",
+  };
+}
+
 /**
  * Menyusun rencana dari tanggal DP:
  * kick off = hari kerja DP -> produksi mulai H+1 -> instalasi -> serah terima.
- * Termin 2 (pola 30/40/30) jatuh tempo saat produksi mulai, pelunasan saat serah terima.
+ * DP 2 (pola 30/30/40) jatuh tempo saat produksi mulai, pelunasan saat serah terima.
  */
 export function buildPlan(
   category: ProjectCategory,
@@ -64,7 +94,7 @@ export function buildPlan(
     due:
       x.label === "DP"
         ? atNoon(dpTs).getTime()
-        : x.label === "Termin 2"
+        : x.label === "DP 2" || x.label === "Termin 2"
           ? productionStart.getTime()
           : handover.getTime(),
   }));

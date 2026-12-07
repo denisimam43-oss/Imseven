@@ -31,8 +31,8 @@ function calendarTasks(cp: PeriodInfo, ctx: { gaji: number; rek3: number; closed
         title: `Alokasi gaji ${p.label}`,
         detail:
           ctx.rek3 >= ctx.gaji
-            ? `Siapkan ${formatRupiah(ctx.gaji)} dari Rek 3 (saldo cukup).`
-            : `Butuh ${formatRupiah(ctx.gaji)}, saldo Rek 3 baru ${formatRupiah(ctx.rek3)} — kurang ${formatRupiah(ctx.gaji - ctx.rek3)}.`,
+            ? `Siapkan ${formatRupiah(ctx.gaji)} dari Rekening Operasional (saldo cukup).`
+            : `Butuh ${formatRupiah(ctx.gaji)}, saldo Rekening Operasional baru ${formatRupiah(ctx.rek3)} — kurang ${formatRupiah(ctx.gaji - ctx.rek3)}.`,
       },
       { date: p.gajiCair, title: `Gaji cair (periode ${p.label})` },
     );
@@ -233,7 +233,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
         {materials.length > 0 && (
           <section>
             <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
-              <Hammer size={13} /> Batas belanja bahan dari Rek 2
+              <Hammer size={13} /> Batas belanja bahan dari Rekening HPP Proyek
             </h5>
             <ul className="divide-y divide-slate-100 text-xs">
               {materials.map((m) => (
