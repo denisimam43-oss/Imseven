@@ -33,11 +33,14 @@ dengan **Document ID = User UID** dan isi field:
 
 Akun yang belum punya dokumen peran akan melihat layar "Peran belum diatur" dan tidak bisa membaca data.
 
-## 5. Isi variabel lingkungan di Vercel
-Project Vercel > Settings > Environment Variables. Isi `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`,
-`VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` (dan dua variabel lainnya jika ada), lalu **Redeploy**.
-Jika memakai database bernama (bukan `(default)`), isi juga `VITE_FIREBASE_DATABASE_ID` dengan nama database tersebut, mis. `seven-finance`.
-Di Firebase **Authentication > Settings > Authorized domains**, tambahkan domain Vercel Anda.
+## 5. Hubungkan & publikasikan (Google AI Studio)
+Aplikasi otomatis membaca `firebase-applet-config.json` yang dibuat Google AI Studio
+(project `gen-lang-client-0533211737`), jadi tidak perlu mengisi variabel apa pun.
+1. Di AI Studio: **Settings > GitHub > Pull** agar kode terbaru masuk.
+2. Tekan **Deploy app** (Cloud Run). Catat link aplikasinya (mis. `https://xxxx.run.app`).
+3. Firebase **Authentication > Settings > Authorized domains**: tambahkan domain link tersebut.
+Variabel `VITE_FIREBASE_*` (file .env) tetap didukung dan menimpa isi file JSON bila diisi.
+Jika memakai database bernama (bukan `(default)`), isi `VITE_FIREBASE_DATABASE_ID`.
 
 ## 6. Pindahkan data lama
 Login sebagai Owner dari perangkat yang datanya paling lengkap. Akan muncul banner
