@@ -24,29 +24,35 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    // PERUBAHAN: AKUNTAN hanya baca; hapus proyek hanya OWNER
+    // Akuntan = pencatat. Ia boleh membuat & mengubah proyek, tetapi tidak mengarsipkan.
+    function keeps(field) {
+      return request.resource.data.get(field, null) == resource.data.get(field, null);
+    }
+
     match /projects/{id} {
       allow read: if hasRole();
-      allow create, update: if isOwnerOrFinance();
+      allow create: if hasRole();
+      allow update: if isOwnerOrFinance() || (hasRole() && keeps('archived'));
       allow delete: if isOwner();
     }
 
-    // PERUBAHAN: AKUNTAN hanya baca; transaksi APPROVED terkunci (hanya OWNER yang boleh mengubah)
+    // Transaksi: semua peran mencatat. Yang APPROVED terkunci (hanya OWNER yang boleh mengubah).
+    // Membatalkan (voided) hanya Owner / Finance; Akuntan tidak bisa membatalkan.
     match /transactions/{id} {
       allow read: if hasRole();
-      allow create: if isOwnerOrFinance()
+      allow create: if hasRole()
         && (isOwner() || request.resource.data.get('approval', null) != 'APPROVED');
-      allow update: if isOwnerOrFinance()
+      allow update: if hasRole()
         && (isOwner()
             || (resource.data.get('approval', null) != 'APPROVED'
-                && request.resource.data.get('approval', null) != 'APPROVED'));
+                && request.resource.data.get('approval', null) != 'APPROVED'))
+        && (isOwnerOrFinance() || keeps('voided'));
       allow delete: if isOwner();
     }
 
-    // PERUBAHAN: AKUNTAN hanya baca
     match /supports/{id} {
       allow read: if hasRole();
-      allow create, update: if isOwnerOrFinance();
+      allow create, update: if hasRole();
       allow delete: if isOwner();
     }
 
@@ -59,12 +65,12 @@ service cloud.firestore {
     // BARU: fitur kewajiban & aset tetap
     match /liabilities/{id} {
       allow read: if hasRole();
-      allow create, update: if isOwnerOrFinance();
+      allow create, update: if hasRole();
       allow delete: if isOwner();
     }
     match /fixedAssets/{id} {
       allow read: if hasRole();
-      allow create, update: if isOwnerOrFinance();
+      allow create, update: if hasRole();
       allow delete: if isOwner();
     }
   }
