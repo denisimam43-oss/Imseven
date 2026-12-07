@@ -14,6 +14,8 @@ import { StrategyPanel } from "./StrategyPanel";
 import { ArahanPanel } from "./ArahanPanel";
 import { PeriodRecap } from "./PeriodRecap";
 import { AuditPanel } from "./AuditPanel";
+import { KewajibanAset } from "./KewajibanAset";
+import { DaftarKlien } from "./DaftarKlien";
 import { useAuth } from "../auth/AuthContext";
 import { Modals, ModalType } from "./Modals";
 import { CsvExportModal, ReportExportType } from "./CsvExportModal";
@@ -37,6 +39,8 @@ import {
   BookLock,
   ClipboardCheck,
   User,
+  Scale,
+  Users,
 } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
 import { FilterPeriod, ROLE_LABEL } from "../types";
@@ -50,8 +54,8 @@ export function Dashboard() {
     setModal(m);
   };
   const [activeTab, setActiveTab] = useState<
-    "ALL" | "OVERVIEW" | "RECAP" | "STRATEGY" | "PROJECTS" | "SUPPORTS" | "EXPENSES" | "AUDIT"
-  >("ALL");
+    "LIST" | "ALL" | "OVERVIEW" | "RECAP" | "STRATEGY" | "PROJECTS" | "SUPPORTS" | "LIABILITIES" | "EXPENSES" | "AUDIT"
+  >("LIST");
 
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvModalType, setCsvModalType] = useState<ReportExportType>("ALL_COMPREHENSIVE");
@@ -261,7 +265,7 @@ export function Dashboard() {
             <div className="text-xs">
               <p className="font-bold uppercase tracking-wider">Sistem keuangan diperbarui: cocokkan saldo sekali</p>
               <p className="mt-0.5 text-purple-800">
-                Versi lama menghitung saldo Rek 1 dua kali. Data lama sudah dikonversi (cadangan aslinya tetap disimpan).
+                Versi lama menghitung saldo Rekening Transit dua kali. Data lama sudah dikonversi (cadangan aslinya tetap disimpan).
                 Cek saldo tiap rekening di bawah dengan saldo bank hari ini, lalu klik ikon pensil untuk menyesuaikan yang berbeda.
               </p>
             </div>
@@ -359,6 +363,18 @@ export function Dashboard() {
       {/* View Tabs */}
       <div className="flex items-center gap-1.5 border-b border-slate-200 pb-3 mb-6 overflow-x-auto">
         <button
+          onClick={() => setActiveTab("LIST")}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap",
+            activeTab === "LIST"
+              ? "bg-slate-900 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100"
+          )}
+        >
+          <Users size={14} />
+          Daftar Klien
+        </button>
+        <button
           onClick={() => setActiveTab("ALL")}
           className={cn(
             "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap",
@@ -435,6 +451,18 @@ export function Dashboard() {
           )}
         </button>
         <button
+          onClick={() => setActiveTab("LIABILITIES")}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap",
+            activeTab === "LIABILITIES"
+              ? "bg-slate-900 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100"
+          )}
+        >
+          <Scale size={14} />
+          Kewajiban, Aset & Neraca
+        </button>
+        <button
           onClick={() => setActiveTab("EXPENSES")}
           className={cn(
             "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap",
@@ -499,6 +527,12 @@ export function Dashboard() {
       {(activeTab === "ALL" || activeTab === "SUPPORTS") && (
         <ProjectSupportManager onOpenAddModal={() => openModal("NEW_SUPPORT")} />
       )}
+
+      {/* TAB CONTENT: DAFTAR KLIEN (tab utama, paling depan) */}
+      {activeTab === "LIST" && <DaftarKlien onPayment={(id) => openModal("NEW_PAYMENT", id)} />}
+
+      {/* TAB CONTENT: KEWAJIBAN, ASET & NERACA */}
+      {(activeTab === "ALL" || activeTab === "LIABILITIES") && <KewajibanAset />}
 
       {/* TAB CONTENT: EXPENSES & HISTORY */}
       {(activeTab === "ALL" || activeTab === "EXPENSES") && (

@@ -183,7 +183,7 @@ export function CsvExportModal({ isOpen, onClose, defaultType = "ALL_COMPREHENSI
       id: "BALANCES",
       title: "Saldo 4 Rekening & Firewall Kas",
       description:
-        "Posisi saldo likuid Rek 1 Transit, Rek 2 Lock HPP, Rek 3 Lock OpEx, dan Rek 4 Lock Profit sesuai SOP.",
+        "Posisi saldo Rekening Transit, Rekening HPP Proyek, Rekening Operasional, dan Rekening Profit sesuai SOP.",
       icon: <Wallet size={18} className="text-purple-600" />,
       badge: "4 Rekening",
     },

@@ -28,23 +28,34 @@ export interface Project {
   // ---- Rencana otomatis (dibuat saat DP masuk) ----
   category?: ProjectCategory;
   paymentScheme?: PaymentScheme;
+  // "DP_HPP" = kebijakan DP fokus HPP: DP -> bahan, DP labour, petty cash, dana expense, prive di muka, tak terduga;
+  // opex sisa & profit dari pelunasan; profit (Rek 4) baru terisi saat serah terima.
+  allocPolicy?: "DP_HPP";
   plan?: ProjectPlan;
 }
 
 export type ProjectCategory = "REGULER" | "PREMIUM";
-export type PaymentScheme = "50_50" | "30_40_30";
+// Skema baku Seven: 2 termin = DP 60% + Pelunasan 40%; 3 termin = DP 30% + DP 2 30% + Pelunasan 40%.
+// "50_50" dan "30_40_30" adalah skema lama: tetap terbaca untuk proyek yang sudah ada, tidak ditawarkan lagi.
+export type PaymentScheme = "60_40" | "30_30_40" | "50_50" | "30_40_30";
 
 export const CATEGORY_LABEL: Record<ProjectCategory, string> = {
   REGULER: "Reguler",
   PREMIUM: "Premium / All Interior",
 };
-export const SCHEME_LABEL: Record<PaymentScheme, string> = {
-  "50_50": "DP 50% · Pelunasan 50%",
-  "30_40_30": "DP 30% · Termin 40% · Pelunasan 30%",
+// Pilihan skema yang ditawarkan di form.
+export const SCHEME_LABEL: Partial<Record<PaymentScheme, string>> = {
+  "60_40": "2 termin: DP 60% · Pelunasan 40%",
+  "30_30_40": "3 termin: DP 30% · DP 2 30% · Pelunasan 40%",
 };
+export const LEGACY_SCHEME_LABEL: Partial<Record<PaymentScheme, string>> = {
+  "50_50": "(lama) DP 50% · Pelunasan 50%",
+  "30_40_30": "(lama) DP 30% · Termin 40% · Pelunasan 30%",
+};
+export const isLegacyScheme = (s: PaymentScheme) => s === "50_50" || s === "30_40_30";
 
 export interface PlannedPayment {
-  label: "DP" | "Termin 2" | "Pelunasan";
+  label: "DP" | "DP 2" | "Termin 2" | "Pelunasan";
   pct: number; // persen dari nilai kontrak
   amount: number;
   due: number; // timestamp jatuh tempo
@@ -63,10 +74,10 @@ export interface ProjectPlan {
 export type RekeningType = "REK1" | "REK2" | "REK3" | "REK4";
 
 export const REKENING_LABEL: Record<RekeningType, string> = {
-  REK1: "Rek 1 - Transit / Omset",
-  REK2: "Rek 2 - Lock Proyek (HPP)",
-  REK3: "Rek 3 - Lock OpEx",
-  REK4: "Rek 4 - Lock Profit",
+  REK1: "Rekening Transit",
+  REK2: "Rekening HPP Proyek",
+  REK3: "Rekening Operasional",
+  REK4: "Rekening Profit",
 };
 
 // Data lama (sebelum versi 2). Hanya dipakai untuk migrasi.
@@ -171,6 +182,69 @@ export interface ProjectSupport {
   toAccount?: RekeningType; // rekening penerima (default sama dengan sumber)
 }
 
+// ---------- Kewajiban & Aset Tetap ----------
+
+export type LiabilityKind = "SUPPLIER" | "REFUND" | "KREDIT" | "INVESTOR" | "LEGAL" | "LAINNYA";
+
+export const LIABILITY_KIND_LABEL: Record<LiabilityKind, string> = {
+  SUPPLIER: "Utang supplier / vendor",
+  REFUND: "Refund klien",
+  KREDIT: "Kredit / cicilan",
+  INVESTOR: "Dana investor",
+  LEGAL: "Kontrak legal",
+  LAINNYA: "Lainnya",
+};
+
+/**
+ * Kewajiban di luar uang muka pelanggan dan talangan antar proyek
+ * (keduanya sudah dihitung otomatis dari transaksi proyek).
+ */
+export interface Liability {
+  id: string;
+  name: string;
+  kind: LiabilityKind;
+  outstanding: number; // sisa yang masih harus dibayar (sisa pokok)
+  monthlyPayment: number; // cicilan / imbal hasil per bulan (0 bila tidak rutin)
+  dueDay?: number; // tanggal jatuh tempo tiap bulan (1-31)
+  inFixedExpense?: boolean; // pembayaran bulanannya sudah termasuk di "biaya tetap" pada pengaturan
+  notes?: string;
+  createdAt: number;
+  settled?: boolean;
+}
+
+export type AssetCategory = "KENDARAAN" | "MESIN" | "PERALATAN" | "KOMPUTER" | "FURNITUR" | "LAINNYA";
+
+export const ASSET_CATEGORY_LABEL: Record<AssetCategory, string> = {
+  KENDARAAN: "Kendaraan",
+  MESIN: "Mesin produksi",
+  PERALATAN: "Peralatan kerja",
+  KOMPUTER: "Komputer & elektronik",
+  FURNITUR: "Furnitur kantor / workshop",
+  LAINNYA: "Lainnya",
+};
+
+/** Umur ekonomis usulan (bulan). Ini usulan akuntansi, bukan ketentuan pajak: sesuaikan dengan konsultan pajak. */
+export const ASSET_DEFAULT_LIFE_MONTHS: Record<AssetCategory, number> = {
+  KENDARAAN: 96,
+  MESIN: 96,
+  PERALATAN: 48,
+  KOMPUTER: 48,
+  FURNITUR: 48,
+  LAINNYA: 48,
+};
+
+export interface FixedAsset {
+  id: string;
+  name: string;
+  category: AssetCategory;
+  purchaseDate: number;
+  cost: number; // harga beli (boleh perkiraan, lihat estimated)
+  usefulLifeMonths: number; // 0 = tidak disusutkan
+  salvageValue: number; // nilai sisa di akhir umur ekonomis
+  estimated?: boolean; // harga masih perkiraan
+  notes?: string;
+}
+
 export type FilterPeriod = "THIS_CUTOFF" | "LAST_CUTOFF" | "7_DAYS" | "THIS_MONTH" | "6_MONTHS" | "THIS_YEAR";
 
 // ---------- Pengaturan keuangan (bisa diubah di aplikasi) ----------
@@ -200,12 +274,19 @@ export interface FinanceSettings {
   requireEvidence: boolean; // wajib mengisi link bukti untuk pengeluaran & pembayaran klien
   openingDate?: number; // tanggal saldo pembukaan sistem (saldo bank pada hari itu)
   contingencyCapPct: number; // plafon kerugian per proyek (% nilai kontrak); di atasnya perlu persetujuan
+  emergencyMonths: number; // target dana darurat operasional, dalam bulan kebutuhan tetap
+  dpLabourPct: number; // kebijakan DP: persen dari total labour yang dibayar dari DP (15-20)
+  privePct: number; // hak prive per proyek (% nilai kontrak); shares.prive % diambil dari DP, sisanya dari profit setelah serah terima
+  priveFullOmset: number; // omset periode minimal agar prive boleh dicairkan penuh
+  priveReducedPct: number; // batas pencairan prive (% omset) selama omset di bawah ambang
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
-  shares: { bahan: 40, labour: 13, ops: 3, kontingensi: 2, prive: 2, expense: 20, profit: 20 },
+  // Kebijakan Des 2026: Rek 2 53 / Rek 3 28 (petty 2, expense 12, prive di muka 4, tak terduga 10) / Rek 4 19.
+  // Margin 23% = profit 19 + prive di muka 4. Prive total 10% kontrak, laba ditahan 13%.
+  shares: { bahan: 40, labour: 13, ops: 2, kontingensi: 10, prive: 4, expense: 12, profit: 19 },
   monthlyExpense: 60000000,
-  monthlyOffice: 13650000,
+  monthlyOffice: 10000000,
   avgProjectValue: 0,
   recoveryMonths: 6,
   slotValue: 30000000,
@@ -214,6 +295,11 @@ export const DEFAULT_SETTINGS: FinanceSettings = {
   approvalLimit: 5000000,
   requireEvidence: true,
   contingencyCapPct: 7,
+  emergencyMonths: 1,
+  dpLabourPct: 15,
+  privePct: 10,
+  priveFullOmset: 300000000,
+  priveReducedPct: 5,
 };
 
 // ---------- Log aktivitas (audit trail) ----------
@@ -245,7 +331,9 @@ export type AuditAction =
   | "TX_VOID"
   | "TX_APPROVE"
   | "TX_REJECT"
-  | "LEGACY_UPLOAD";
+  | "LEGACY_UPLOAD"
+  | "LIABILITY"
+  | "ASSET";
 
 /** Satu baris jejak perubahan: siapa, kapan, apa, nilai sebelum dan sesudah. */
 export interface AuditEntry {
