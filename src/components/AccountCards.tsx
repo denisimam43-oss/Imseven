@@ -49,7 +49,7 @@ const CARDS: {
 ];
 
 export function AccountCards() {
-  const { balances, adjustBalance, pendingTransfers } = useFinance();
+  const { balances, adjustBalance, pendingTransfers, can } = useFinance();
   const pendingNet = (k: RekeningType) =>
     pendingTransfers.reduce((s, t) => s + (t.toAccount === k ? t.amount : 0) - (t.fromAccount === k ? t.amount : 0), 0);
   const [editing, setEditing] = useState<RekeningType | null>(null);
@@ -120,7 +120,7 @@ export function AccountCards() {
                   <h3 className={`text-2xl font-bold ${value[c.key] < 0 ? "text-rose-600" : "text-slate-800"}`}>
                     {formatRupiah(value[c.key])}
                   </h3>
-                  <button
+                  {can("adjustBalance") && <button
                     onClick={() => {
                       setEditing(c.key);
                       setEditValue(String(Math.round(value[c.key])));
@@ -129,7 +129,7 @@ export function AccountCards() {
                     title="Cocokkan dengan saldo bank"
                   >
                     <Edit2 size={16} />
-                  </button>
+                  </button>}
                 </div>
               )}
               <p className="text-[10px] text-slate-400 mt-1">
@@ -146,7 +146,7 @@ export function AccountCards() {
         ))}
       </div>
       <div className="flex flex-wrap items-start justify-between gap-3 mt-3">
-        <OpeningBalance />
+        {can("adjustBalance") && <OpeningBalance />}
         <p className="text-xs text-slate-500 text-right">
           Total kas di 4 rekening: <span className="font-bold font-mono text-slate-800">{formatRupiah(total)}</span>
         </p>

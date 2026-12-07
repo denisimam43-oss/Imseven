@@ -1030,6 +1030,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   // ---------- Rekonsiliasi saldo ----------
 
   const adjustBalance: FinanceState["adjustBalance"] = (account, newBalance, reason) => {
+    if (!can("adjustBalance")) return denied("adjustBalance");
     const current = computeBalances(transactions)[account];
     const diff = Math.round(newBalance - current);
     if (diff === 0) return;
@@ -1111,6 +1112,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   // ---------- Saldo pembukaan ----------
 
   const setOpeningBalances: FinanceState["setOpeningBalances"] = (date, targets) => {
+    if (!can("adjustBalance")) return { ok: false, message: ACTION_DENIED.adjustBalance };
     if (!can("editSettings")) return { ok: false, message: "Saldo pembukaan hanya dapat diisi oleh Owner." };
     if (isLocked(date)) {
       return { ok: false, message: "Tanggal pembukaan masuk periode yang sudah tutup buku." };
