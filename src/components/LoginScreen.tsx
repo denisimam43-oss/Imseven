@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Lock, Upload } from "lucide-react";
+import React, { useState } from "react";
+import logo from "../assets/logo.png";
 import { useAuth } from "../auth/AuthContext";
 
 const inputCls =
@@ -13,25 +13,6 @@ export function LoginScreen() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [logoBase64, setLogoBase64] = useState<string | null>(null);
-
-  useEffect(() => {
-    const savedLogo = localStorage.getItem("app_logo");
-    if (savedLogo) setLogoBase64(savedLogo);
-  }, []);
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = reader.result as string;
-      setLogoBase64(result);
-      localStorage.setItem("app_logo", result);
-    };
-    reader.readAsDataURL(file);
-  };
-
   const creating = mode === "local" && !localHasPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,19 +34,9 @@ export function LoginScreen() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md bg-white p-8 rounded-2xl border border-slate-200 shadow-sm relative">
-        <div className="absolute top-4 right-4">
-          <label className="cursor-pointer text-slate-400 hover:text-navy-600 transition-colors" title="Upload Logo">
-            <Upload size={18} />
-            <input type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
-          </label>
-        </div>
         <div className="flex flex-col items-center mb-8">
-          <div className="w-20 h-20 bg-gradient-to-bl from-navy-600 to-navy-400 rounded-2xl flex items-center justify-center mb-4 shadow-sm overflow-hidden border border-slate-100">
-            {logoBase64 ? (
-              <img src={logoBase64} alt="Company Logo" className="w-full h-full object-cover" />
-            ) : (
-              <Lock className="text-white w-8 h-8" />
-            )}
+          <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mb-4 shadow-sm overflow-hidden border border-slate-100">
+            <img src={logo} alt="Seven Interior" className="w-full h-full object-contain" />
           </div>
           <h2 className="text-2xl font-bold text-slate-800 tracking-tight">FINANCE CORE</h2>
           <p className="text-sm font-medium text-slate-500 mt-1">
