@@ -12,6 +12,7 @@ import {
   Download,
 } from "lucide-react";
 import { downloadCsv, generateSupportsCsv } from "../csvExport";
+import { uiConfirm } from "../dialog";
 
 export function ProjectSupportManager({
   onOpenAddModal,
@@ -231,9 +232,9 @@ export function ProjectSupportManager({
                   <div className="flex items-center justify-center gap-1.5">
                     {item.status === "OUTSTANDING" && (
                       <button
-                        onClick={() => {
+                        onClick={async () => {
                           if (
-                            window.confirm(
+                            await uiConfirm(
                               `Kembalikan talangan sebesar ${formatRupiah(
                                 item.amount
                               )} dari ${item.toProjectName} ke ${
@@ -252,9 +253,9 @@ export function ProjectSupportManager({
                       </button>
                     )}
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(
+                          await uiConfirm(
                             `Hapus riwayat talangan ini? Transaksi kas terkait juga akan dihapus.`
                           )
                         ) {

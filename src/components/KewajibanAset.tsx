@@ -21,6 +21,7 @@ import {
   summarizeLiabilities,
 } from "../ledger";
 import { cn, formatRupiah, fromDateInput, toDateInput } from "../utils";
+import { uiConfirm, uiPrompt } from "../dialog";
 
 function Row({ label, value, bold, hint }: { label: string; value: number; bold?: boolean; hint?: string }) {
   return (
@@ -243,8 +244,8 @@ export function KewajibanAset() {
                   {can("manageLedger") && (
                   <button
                     className="text-emerald-700"
-                    onClick={() => {
-                      const v = window.prompt("Jumlah pokok yang dibayar (Rp). Catat uang keluarnya terpisah di Pengeluaran.");
+                    onClick={async () => {
+                      const v = await uiPrompt("Jumlah pokok yang dibayar (Rp). Catat uang keluarnya terpisah di Pengeluaran.");
                       if (v) payLiability(l.id, toNum(v));
                     }}
                   >
@@ -254,8 +255,8 @@ export function KewajibanAset() {
                   {can("manageLedger") && (
                   <button
                     className="text-slate-600"
-                    onClick={() => {
-                      const v = window.prompt("Sisa kewajiban baru (Rp)", String(l.outstanding));
+                    onClick={async () => {
+                      const v = await uiPrompt("Sisa kewajiban baru (Rp)", String(l.outstanding));
                       if (v !== null && v !== "") {
                         const n = toNum(v);
                         updateLiability(l.id, { outstanding: n, settled: n === 0 });
@@ -268,7 +269,7 @@ export function KewajibanAset() {
                   {can("deleteLedger") && (
                   <button
                     className="text-rose-600 ml-auto flex items-center gap-1"
-                    onClick={() => window.confirm(`Hapus "${l.name}"?`) && deleteLiability(l.id)}
+                    onClick={async () => await uiConfirm(`Hapus "${l.name}"?`) && deleteLiability(l.id)}
                   >
                     <Trash2 size={12} /> Hapus
                   </button>
@@ -341,7 +342,7 @@ export function KewajibanAset() {
                 {can("deleteLedger") && (
                   <button
                     className="text-rose-600 text-[11px] font-bold flex items-center gap-1 mt-2"
-                    onClick={() => window.confirm(`Hapus "${a.name}"?`) && deleteFixedAsset(a.id)}
+                    onClick={async () => await uiConfirm(`Hapus "${a.name}"?`) && deleteFixedAsset(a.id)}
                   >
                     <Trash2 size={12} /> Hapus
                   </button>
@@ -397,9 +398,9 @@ function PolicyCard() {
         {!matches && editable && (
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               if (
-                window.confirm(
+                await uiConfirm(
                   `Terapkan porsi kebijakan prive 10%?\nRekening HPP Proyek 53% · Rekening Operasional 28% (petty 2, expense 12, prive di muka 4, tak terduga 10) · Rekening Profit 19%.\nBerlaku untuk uang masuk berikutnya di semua proyek. Alokasi yang sudah tercatat tidak berubah.`,
                 )
               )

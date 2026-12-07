@@ -45,6 +45,7 @@ import {
 import { useFinance } from "../store/FinanceContext";
 import { FilterPeriod, ROLE_LABEL } from "../types";
 import { formatRupiah, cn } from "../utils";
+import { uiAlert, uiConfirm } from "../dialog";
 
 export function Dashboard() {
   const [modal, setModal] = useState<ModalType | null>(null);
@@ -101,18 +102,18 @@ export function Dashboard() {
     }
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!window.confirm("Pulihkan data dari file backup? Data yang ada di perangkat ini akan diganti.")) return;
+    if (!await uiConfirm("Pulihkan data dari file backup? Data yang ada di perangkat ini akan diganti.")) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const res = importData(JSON.parse(String(reader.result)));
-        alert(res.message);
+        void uiAlert(res.message);
       } catch {
-        alert("File tidak bisa dibaca. Pastikan memilih file backup .json dari aplikasi ini.");
+        void uiAlert("File tidak bisa dibaca. Pastikan memilih file backup .json dari aplikasi ini.");
       }
     };
     reader.readAsText(file);
@@ -291,8 +292,8 @@ export function Dashboard() {
             Ditemukan data lama di browser ini yang belum ada di server. Unggah sekali agar semua pengguna memakai data yang sama.
           </span>
           <button
-            onClick={() => {
-              if (window.confirm("Unggah data lama dari browser ini ke server? Lakukan hanya sekali, dari perangkat yang datanya paling lengkap.")) importLegacyLocal();
+            onClick={async () => {
+              if (await uiConfirm("Unggah data lama dari browser ini ke server? Lakukan hanya sekali, dari perangkat yang datanya paling lengkap.")) importLegacyLocal();
             }}
             className="px-3 py-1.5 bg-blue-700 text-white font-bold uppercase tracking-wider rounded-xl self-start sm:self-auto shrink-0"
           >
