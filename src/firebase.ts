@@ -1,19 +1,44 @@
 // Koneksi Firebase (penyimpanan online + login per orang).
-// Isi variabel VITE_FIREBASE_* di Vercel / file .env. Jika kosong, aplikasi berjalan
-// dalam MODE LOKAL (data hanya di browser perangkat ini) -- lihat FIREBASE-SETUP.md.
+// Sumber konfigurasi (urutan prioritas):
+//  1. Variabel VITE_FIREBASE_* (file .env / hosting).
+//  2. firebase-applet-config.json yang dibuat otomatis oleh Google AI Studio.
+// Jika keduanya kosong, aplikasi berjalan dalam MODE LOKAL (data hanya di browser
+// perangkat ini) -- lihat FIREBASE-SETUP.md.
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
 import { initializeFirestore, type Firestore } from "firebase/firestore";
 
 const env = import.meta.env;
 
+type AppletConfig = Partial<{
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  firestoreDatabaseId: string;
+}>;
+
+// Dibaca bila ada; build tetap jalan walau file tidak ada.
+const appletFiles = import.meta.glob<AppletConfig>("../firebase-applet-config.json", {
+  eager: true,
+  import: "default",
+});
+const applet: AppletConfig = Object.values(appletFiles)[0] ?? {};
+
+const pick = (v: unknown, fallback?: string) => {
+  const s = typeof v === "string" ? v.trim() : "";
+  return s || fallback?.trim() || undefined;
+};
+
 const config = {
-  apiKey: env.VITE_FIREBASE_API_KEY as string | undefined,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
-  projectId: env.VITE_FIREBASE_PROJECT_ID as string | undefined,
-  appId: env.VITE_FIREBASE_APP_ID as string | undefined,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
+  apiKey: pick(env.VITE_FIREBASE_API_KEY, applet.apiKey),
+  authDomain: pick(env.VITE_FIREBASE_AUTH_DOMAIN, applet.authDomain),
+  projectId: pick(env.VITE_FIREBASE_PROJECT_ID, applet.projectId),
+  appId: pick(env.VITE_FIREBASE_APP_ID, applet.appId),
+  storageBucket: pick(env.VITE_FIREBASE_STORAGE_BUCKET, applet.storageBucket),
+  messagingSenderId: pick(env.VITE_FIREBASE_MESSAGING_SENDER_ID, applet.messagingSenderId),
 };
 
 export const firebaseEnabled = !!(config.apiKey && config.projectId && config.appId);
@@ -26,7 +51,7 @@ if (firebaseEnabled) {
   app = initializeApp(config);
   authInstance = getAuth(app);
   // Database bernama (mis. "seven-finance") bila bukan database bawaan "(default)".
-  const databaseId = (env.VITE_FIREBASE_DATABASE_ID as string | undefined)?.trim();
+  const databaseId = pick(env.VITE_FIREBASE_DATABASE_ID, applet.firestoreDatabaseId);
   dbInstance = databaseId
     ? initializeFirestore(app, { ignoreUndefinedProperties: true }, databaseId)
     : initializeFirestore(app, { ignoreUndefinedProperties: true });
