@@ -25,6 +25,8 @@ interface AuthState {
   status: Status;
   user?: AuthUser;
   pendingEmail?: string; // akun sudah login tetapi belum diberi peran
+  pendingUid?: string; // UID akun tersebut (untuk dicocokkan di Firestore)
+  roleError?: string; // pesan galat saat membaca peran, bila ada
   mode: "firebase" | "local";
   localHasPassword: boolean;
   signInEmail: (email: string, password: string) => Promise<void>;
@@ -49,6 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     !firebaseEnabled && sessionStorage.getItem(LOCAL_SESSION) === "true" ? LOCAL_USER : undefined,
   );
   const [pendingEmail, setPendingEmail] = useState<string | undefined>();
+  const [pendingUid, setPendingUid] = useState<string | undefined>();
+  const [roleError, setRoleError] = useState<string | undefined>();
   const [localHasPassword, setLocalHasPassword] = useState(hasLocalPassword());
 
   useEffect(() => {
@@ -60,6 +64,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setStatus("loading");
+      setPendingUid(fbUser.uid);
+      setRoleError(undefined);
       try {
         const snap = await getDoc(doc(db, "users", fbUser.uid));
         const data = snap.exists() ? (snap.data() as { role?: Role; name?: string }) : undefined;
@@ -76,7 +82,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(undefined);
           setStatus("noRole");
         }
-      } catch {
+      } catch (err) {
+        setRoleError(err instanceof Error ? err.message : String(err));
         setPendingEmail(fbUser.email || "");
         setUser(undefined);
         setStatus("noRole");
@@ -89,6 +96,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       status,
       user,
       pendingEmail,
+      pendingUid,
+      roleError,
       mode: firebaseEnabled ? "firebase" : "local",
       localHasPassword,
       signInEmail: async (email, password) => {
@@ -147,7 +156,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       },
     }),
-    [status, user, pendingEmail, localHasPassword],
+    [status, user, pendingEmail, pendingUid, roleError, localHasPassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
