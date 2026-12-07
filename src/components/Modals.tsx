@@ -3,6 +3,8 @@ import { useFinance } from "../store/FinanceContext";
 import {
   CATEGORY_LABEL,
   IncomeType,
+  LOSS_CAUSE_LABEL,
+  LossCause,
   PaymentScheme,
   ProjectCategory,
   RekeningType,
@@ -11,8 +13,19 @@ import {
 } from "../types";
 import { buildPlan, dpPct, planStatus } from "../plan";
 import { fmtDay, periodInfo, periodOfTs } from "../calendar";
+import {
+  CUSTOM_OPTION,
+  DEFAULT_EXPENSE_CATEGORY,
+  categoryGroups,
+  customCategoryValue,
+  isContingencyCategory,
+  isHppCategory,
+  isOwnerCategory,
+} from "../categories";
+import { contingencyAfter } from "../contingency";
 import { formatRupiah, fromDateInput, toDateInput } from "../utils";
 import { analyzeProject, computeAllocation, isRealIncome, outstandingSupportFor } from "../finance";
+import { useAuth } from "../auth/AuthContext";
 
 export type ModalType =
   | "NEW_PROJECT"
@@ -93,7 +106,9 @@ function ModalBody({
     debt,
     balances,
     isLocked,
+    actor,
   } = useFinance();
+  const { changePassword } = useAuth();
   const shares = settings.shares;
 
   const [name, setName] = useState("");
@@ -102,9 +117,10 @@ function ModalBody({
   const [date, setDate] = useState(toDateInput());
   const [account, setAccount] = useState<RekeningType>("REK2");
   const [toAccount, setToAccount] = useState<RekeningType>("REK2");
-  const [category, setCategory] = useState("HPP - Biaya Bahan Baku");
+  const [category, setCategory] = useState(DEFAULT_EXPENSE_CATEGORY);
   const [customCategory, setCustomCategory] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId || "");
+  const [lossCause, setLossCause] = useState<LossCause | "">("");
 
   // Pembayaran
   const [payAmount, setPayAmount] = useState("");
@@ -131,11 +147,12 @@ function ModalBody({
   const [supportSource, setSupportSource] = useState<string>("REK4");
   const [toProjectId, setToProjectId] = useState(initialProjectId || "");
 
+  // Bukti transaksi (link foto / Google Drive)
+  const [evidence, setEvidence] = useState("");
+
   // Password
-  const [oldPassword, setOldPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordError, setPasswordError] = useState("");
 
   const contractValue = parseNum(value);
   const payNum = parseNum(payAmount);
@@ -200,7 +217,21 @@ function ModalBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProjectId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Bukti wajib untuk pembayaran klien dan pengeluaran (bisa dimatikan owner saat mengisi data lama)
+  const evidenceOk = (): boolean => {
+    const v = evidence.trim();
+    if (v && !/^https?:\/\//i.test(v)) {
+      alert("Link bukti harus diawali http:// atau https:// (mis. link Google Drive).");
+      return false;
+    }
+    if (settings.requireEvidence && !v) {
+      alert("Link bukti wajib diisi (nota atau bukti transfer). Unggah fotonya ke Google Drive lalu tempel linknya.");
+      return false;
+    }
+    return true;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const ts = fromDateInput(date);
     const usesDate =
@@ -212,33 +243,32 @@ function ModalBody({
     }
 
     if (activeModal === "CHANGE_PASSWORD") {
-      setPasswordError("");
-      const currentPassword = localStorage.getItem("adminPassword") || "admin123";
-      if (!oldPassword || oldPassword !== currentPassword) {
-        return setPasswordError("Sandi lama tidak sesuai.");
+      if (password.length < 8) return alert("Kata sandi minimal 8 karakter.");
+      if (password !== confirmPassword) return alert("Konfirmasi sandi baru tidak cocok.");
+      try {
+        await changePassword(password);
+      } catch (err) {
+        return alert(err instanceof Error ? err.message : "Gagal mengubah sandi.");
       }
-      if (password.length < 8) {
-        return setPasswordError("Sandi baru minimal 8 karakter.");
-      }
-      if (password === "admin123") {
-        return setPasswordError('Sandi baru tidak boleh "admin123".');
-      }
-      if (password !== confirmPassword) {
-        return setPasswordError("Konfirmasi sandi baru tidak cocok.");
-      }
-      localStorage.setItem("adminPassword", password);
       alert("Kata sandi berhasil diubah.");
       return close();
     }
 
     if (activeModal === "NEW_PROJECT") {
       if (!contractValue) return alert("Nilai kontrak tidak valid.");
+      if ((withDp || isDebt) && payNum > 0 && !isDebt && !evidenceOk()) return;
       addProject(
         name,
         contractValue,
         notes || undefined,
         (withDp || isDebt) && payNum > 0
-          ? { amount: payNum, date: ts, incomeType: "DP", allocate: isDebt ? false : allocate }
+          ? {
+              amount: payNum,
+              date: ts,
+              incomeType: "DP",
+              allocate: isDebt ? false : allocate,
+              evidenceUrl: evidence.trim() || undefined,
+            }
           : undefined,
         isDebt
           ? {
@@ -258,6 +288,7 @@ function ModalBody({
     if (activeModal === "NEW_PAYMENT") {
       if (!payProject) return alert("Pilih proyek terlebih dahulu.");
       if (!payNum) return alert("Nominal pembayaran tidak valid.");
+      if (!evidenceOk()) return;
       receivePayment({
         projectId: payProject.id,
         amount: payNum,
@@ -266,6 +297,7 @@ function ModalBody({
         allocate,
         description: notes || undefined,
         settleSupports: payType === "PELUNASAN" && settleSupports,
+        evidenceUrl: evidence.trim() || undefined,
       });
       return close();
     }
@@ -274,8 +306,32 @@ function ModalBody({
     if (!num) return alert("Nilai nominal tidak valid.");
 
     if (activeModal === "NEW_EXPENSE") {
-      const finalCategory = category === "CUSTOM" ? customCategory || "Pengeluaran Lainnya" : category;
-      const takesProfit = finalCategory.includes("Prive") || finalCategory.startsWith("Profit");
+      if (!evidenceOk()) return;
+      const finalCategory = category === CUSTOM_OPTION ? customCategoryValue(customCategory) : category;
+      const takesProfit = isOwnerCategory(finalCategory);
+      let extra: { lossCause?: LossCause; overCap?: boolean } | undefined;
+      if (isContingencyCategory(finalCategory)) {
+        const proj = activeProjects.find((p) => p.id === selectedProjectId);
+        if (!proj) return alert("Biaya kontingensi wajib ditautkan ke proyek agar jatah per proyek bisa dihitung.");
+        if (!lossCause) return alert("Pilih sebab biaya tak terduga ini.");
+        const after = contingencyAfter(proj, transactions, settings, num);
+        if (after.level === "LEWAT_PLAFON") {
+          const ok = window.confirm(
+            `Dengan biaya ini, kontingensi ${proj.name} menjadi ${formatRupiah(after.used)}, melewati plafon ${formatRupiah(after.now.cap)} (${settings.contingencyCapPct}% nilai kontrak).\n\nDi atas plafon perlu persetujuan owner dan dihitung sebagai kerugian proyek, bukan beban dana bersama. Disarankan diambil dari Rek 4 (Profit).\n\nOwner sudah menyetujui?`,
+          );
+          if (!ok) return;
+          extra = { lossCause, overCap: true };
+        } else {
+          if (
+            after.level === "HABIS" &&
+            !window.confirm(
+              `Jatah kontingensi ${proj.name} (${formatRupiah(after.now.allowance)}) akan habis terpakai (${formatRupiah(after.used)}). Selisihnya memakai dana kontingensi bersama.\n\nTetap catat?`,
+            )
+          )
+            return;
+          extra = { lossCause };
+        }
+      }
       if (
         takesProfit &&
         debt.totalHole > 0 &&
@@ -284,7 +340,16 @@ function ModalBody({
         )
       )
         return;
-      addExpense(account, num, name, finalCategory, selectedProjectId || undefined, ts);
+      const needsOwner =
+        (num > settings.approvalLimit || takesProfit) && actor.role !== "OWNER";
+      if (
+        needsOwner &&
+        !window.confirm(
+          `Pengeluaran ini perlu persetujuan owner (${takesProfit ? "prive/dividen" : `di atas ${formatRupiah(settings.approvalLimit)}`}).\nTetap dicatat dengan status "Menunggu owner"?`,
+        )
+      )
+        return;
+      addExpense(account, num, name, finalCategory, selectedProjectId || undefined, ts, evidence.trim() || undefined, extra);
     } else if (activeModal === "NEW_TRANSFER") {
       if (account === toAccount) return alert("Rekening asal dan tujuan tidak boleh sama.");
       addTransfer(account, toAccount, num, name, ts);
@@ -327,7 +392,7 @@ function ModalBody({
     NEW_EXPENSE: ["Catat Pengeluaran", "Uang keluar dari rekening sesuai pos anggaran."],
     NEW_TRANSFER: ["Transfer Antar Rekening", "Pemindahan dana antar rekening (tidak mengubah total kas)."],
     NEW_SUPPORT: ["Catat Talangan / Subsidi Silang", "Pinjaman modal kerja antar proyek yang wajib dikembalikan."],
-    CHANGE_PASSWORD: ["Ubah Kata Sandi Admin", "Perbarui kredensial akses dashboard finance."],
+    CHANGE_PASSWORD: ["Ubah Kata Sandi", "Perbarui kata sandi akun yang sedang dipakai."],
   };
   const submitLabel: Record<ModalType, string> = {
     NEW_PROJECT: "Simpan Proyek",
@@ -337,6 +402,15 @@ function ModalBody({
     NEW_SUPPORT: "Simpan Talangan",
     CHANGE_PASSWORD: "Simpan Sandi Baru",
   };
+
+  const evidenceField = (
+    <Field
+      label={settings.requireEvidence ? "Link Bukti (wajib)" : "Link Bukti"}
+      hint="Foto nota / bukti transfer diunggah ke Google Drive, lalu tempel linknya di sini."
+    >
+      <input type="url" value={evidence} onChange={(e) => setEvidence(e.target.value)} className={inputCls} placeholder="https://drive.google.com/..." />
+    </Field>
+  );
 
   const dateField = (
     <Field label="Tanggal Transaksi" hint="Isi sesuai tanggal di mutasi rekening / nota.">
@@ -360,49 +434,11 @@ function ModalBody({
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {activeModal === "CHANGE_PASSWORD" && (
             <>
-              {passwordError && (
-                <div className="p-3 bg-rose-50 text-rose-700 text-xs font-bold rounded-xl border border-rose-200">
-                  {passwordError}
-                </div>
-              )}
-              <Field label="Sandi Lama">
-                <input
-                  required
-                  type="password"
-                  value={oldPassword}
-                  onChange={(e) => {
-                    setOldPassword(e.target.value);
-                    if (passwordError) setPasswordError("");
-                  }}
-                  className={inputCls}
-                  placeholder="Masukkan sandi saat ini"
-                />
-              </Field>
-              <Field label="Sandi Baru" hint="Minimal 8 karakter dan tidak boleh menggunakan sandi default.">
-                <input
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (passwordError) setPasswordError("");
-                  }}
-                  className={inputCls}
-                  placeholder="Minimal 8 karakter"
-                />
+              <Field label="Sandi Baru">
+                <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputCls} placeholder="Minimal 8 karakter" />
               </Field>
               <Field label="Konfirmasi Sandi Baru">
-                <input
-                  required
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (passwordError) setPasswordError("");
-                  }}
-                  className={inputCls}
-                  placeholder="Ulangi sandi baru"
-                />
+                <input required type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={inputCls} placeholder="Ulangi kata sandi baru" />
               </Field>
             </>
           )}
@@ -516,6 +552,7 @@ function ModalBody({
                     <input type="number" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className={`${inputCls} font-mono`} />
                   </Field>
                   {dateField}
+{evidenceField}
                   {planPreview && (
                     <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-200 text-xs text-indigo-950 space-y-1">
                       <p className="font-bold uppercase tracking-wider text-[10px] text-indigo-700">Rencana otomatis dari tanggal DP</p>
@@ -604,6 +641,7 @@ function ModalBody({
                 <input required type="number" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className={`${inputCls} font-mono`} placeholder="Sesuai mutasi rekening" />
               </Field>
               {dateField}
+{evidenceField}
               <Field label="Keterangan (Opsional)">
                 <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Contoh: Termin 2 setelah pemasangan kabinet atas" />
               </Field>
@@ -648,38 +686,42 @@ function ModalBody({
                 </select>
               </Field>
               <Field label="Kategori Pengeluaran">
-                <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
-                  <optgroup label="HPP Proyek (Lock 53%)">
-                    <option value="HPP - Biaya Bahan Baku">HPP - Biaya Bahan Baku (Multipleks, HPL, Aksesoris)</option>
-                    <option value="HPP - Upah Labour (Termasuk Instalasi)">HPP - Upah Labour / Tukang & Instalasi</option>
-                  </optgroup>
-                  <optgroup label="Biaya Operasional (Opex 7%)">
-                    <option value="Opex - Biaya Operasional Kantor">Opex - Biaya Operasional Kantor (ATK, Listrik, Konsumsi)</option>
-                    <option value="Opex - Biaya Kontingensi (Overhead, Tak Terduga, Revisi)">Opex - Biaya Kontingensi (Overhead, Tak Terduga, Revisi)</option>
-                    <option value="Opex - Biaya Transportasi (Oli, Ban, Pajak, Survey)">Opex - Biaya Transportasi (Bensin, Tol, Oli, Survey)</option>
-                    <option value="Opex - Prive (Kunci Opex 1-2%)">Opex - Prive (Kunci Opex 2%)</option>
-                  </optgroup>
-                  <optgroup label="Biaya Tetap Expense (Lock 20%)">
-                    <option value="Opex Tetap - Biaya Marketing">Opex Tetap - Biaya Marketing & Iklan</option>
-                    <option value="Opex Tetap - Biaya Expense/Tetap (Utang, Salary)">Opex Tetap - Biaya Expense/Tetap (Sewa Workshop, Salary Staff)</option>
-                  </optgroup>
-                  <optgroup label="Lock Profit (Rek 4)">
-                    <option value="Profit - Pengambilan / Dividen">Profit - Pengambilan / Dividen Owner</option>
-                  </optgroup>
-                  <optgroup label="Pemisahan Modal">
-                    <option value="Tax Reserve / Pajak">Tax Reserve / Pajak</option>
-                  </optgroup>
+                <select
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    if (isContingencyCategory(e.target.value)) setAccount("REK3");
+                  }}
+                  className={inputCls}
+                >
+                  {categoryGroups().map((g) => (
+                    <optgroup key={g.group} label={g.group}>
+                      {g.items.map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
+                      ))}
+                    </optgroup>
+                  ))}
                   <optgroup label="Lainnya">
-                    <option value="CUSTOM">Lainnya (Tulis Kategori Manual)</option>
+                    <option value={CUSTOM_OPTION}>Lainnya (masuk beban usaha, tulis nama)</option>
                   </optgroup>
                 </select>
               </Field>
-              {category === "CUSTOM" && (
+              {category === CUSTOM_OPTION && (
                 <Field label="Nama Kategori Baru">
                   <input required type="text" value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} className={inputCls} placeholder="Contoh: Pemeliharaan Mesin Workshop" />
                 </Field>
               )}
-              <Field label="Tautkan ke Proyek" hint={category.startsWith("HPP") ? "Biaya HPP sebaiknya selalu ditautkan ke proyek agar laba proyek akurat." : undefined}>
+              {isContingencyCategory(category) && (
+                <Field label="Sebab biaya tak terduga" hint="Dicatat supaya terlihat dari mana kerugian paling sering datang.">
+                  <select required value={lossCause} onChange={(e) => setLossCause(e.target.value as LossCause)} className={inputCls}>
+                    <option value="">-- Pilih sebab --</option>
+                    {(Object.keys(LOSS_CAUSE_LABEL) as LossCause[]).map((k) => (
+                      <option key={k} value={k}>{LOSS_CAUSE_LABEL[k]}</option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <Field label="Tautkan ke Proyek" hint={isContingencyCategory(category) ? "Wajib untuk biaya kontingensi (jatah dihitung per proyek)." : isHppCategory(category) ? "Biaya HPP sebaiknya selalu ditautkan ke proyek agar laba proyek akurat." : undefined}>
                 <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className={inputCls}>
                   <option value="">-- Pengeluaran Umum (Tanpa Proyek) --</option>
                   {activeProjects.map((p) => (
@@ -694,6 +736,7 @@ function ModalBody({
                 <input required type="number" value={value} onChange={(e) => setValue(e.target.value)} className={`${inputCls} font-mono`} placeholder="Contoh: 3500000" />
               </Field>
               {dateField}
+{evidenceField}
             </>
           )}
 

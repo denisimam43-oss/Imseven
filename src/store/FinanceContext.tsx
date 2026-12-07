@@ -3,11 +3,15 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useRef,
   ReactNode,
   useMemo,
 } from "react";
 import {
+  AuditEntry,
   Project,
+  Role,
+  LossCause,
   Transaction,
   RekeningType,
   FilterPeriod,
@@ -17,10 +21,24 @@ import {
   DEFAULT_SETTINGS,
   ProjectCategory,
   PaymentScheme,
+  AuditAction,
 } from "../types";
 import { buildPlan } from "../plan";
+import { LoadingScreen } from "../components/LoginScreen";
 import { PeriodInfo, inPeriod, periodCapacity, periodInfo, periodOfTs, shiftPeriod } from "../calendar";
-import { generateId } from "../utils";
+import { formatRupiah, generateId } from "../utils";
+import { useAuth } from "../auth/AuthContext";
+import { firebaseEnabled } from "../firebase";
+import { Action, ACTION_DENIED, roleCan } from "../permissions";
+import { useCollectionSync, useDocSync } from "./sync";
+import {
+  appendAudit,
+  appendSettingsAudit,
+  diffFields,
+  makeAuditEntry,
+  mergeAudit,
+  snapshotTx,
+} from "../audit";
 import {
   analyzeProject,
   buildAllocationTransfers,
@@ -37,6 +55,7 @@ import {
   needsMigration,
   outstandingSupportFor,
   summarizeProject,
+  buildOpeningTransactions,
 } from "../finance";
 
 const KEY_PROJECTS = "seven_interior_projects_v3";
@@ -45,6 +64,16 @@ const KEY_SUPPORTS = "seven_interior_supports_v1";
 const KEY_RECONCILE = "seven_interior_needs_reconcile";
 const KEY_BACKUP_V1 = "seven_interior_backup_pre_v2";
 const KEY_SETTINGS = "seven_interior_settings_v1";
+const KEY_AUDIT = "seven_interior_audit_v1";
+
+function mergeSettings(saved: Partial<FinanceSettings> | undefined): FinanceSettings {
+  const sv = saved || {};
+  return {
+    ...DEFAULT_SETTINGS,
+    ...sv,
+    shares: { ...DEFAULT_SETTINGS.shares, ...(sv.shares || {}) },
+  };
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -63,6 +92,7 @@ export interface PaymentInput {
   allocate: boolean; // langsung pindahkan dari Rek 1 ke Rek 2/3/4 sesuai SOP
   description?: string;
   settleSupports?: boolean; // kembalikan talangan proyek ini sekaligus
+  evidenceUrl?: string; // link bukti transfer klien
 }
 
 export interface DebtProjectInput {
@@ -88,9 +118,23 @@ export interface BackupData {
   transactions: Transaction[];
   supports: ProjectSupport[];
   settings?: FinanceSettings;
+  audit?: AuditEntry[]; // log aktivitas; digabung (bukan ditimpa) saat pemulihan
 }
 
 interface FinanceState {
+  // ---- Pengguna, peran, dan sinkronisasi ----
+  actor: { name: string; role: Role; email: string };
+  can: (action: Action) => boolean;
+  syncMode: "firebase" | "local";
+  syncError?: string;
+  legacyAvailable: boolean; // ada data lama di browser ini yang bisa diunggah ke penyimpanan online
+  importLegacyLocal: () => { ok: boolean; message: string };
+  // ---- Audit, bukti, persetujuan ----
+  voidedTransactions: Transaction[];
+  voidTransaction: (id: string, reason: string) => { ok: boolean; message: string };
+  pendingApprovals: Transaction[]; // pengeluaran menunggu / ditolak owner
+  approveExpense: (id: string, note?: string) => void;
+  rejectExpense: (id: string, note: string) => void;
   projects: Project[]; // semua proyek termasuk arsip
   activeProjects: Project[]; // proyek yang tidak diarsipkan
   transactions: Transaction[];
@@ -140,6 +184,8 @@ interface FinanceState {
     category: string,
     projectId?: string,
     date?: number,
+    evidenceUrl?: string,
+    extra?: { lossCause?: LossCause; overCap?: boolean },
   ) => void;
   addTransfer: (
     from: RekeningType,
@@ -173,25 +219,44 @@ interface FinanceState {
     totalOutstandingSupport: number;
   };
   filteredBalances: { totalOmset: number; opexCollected: number };
-  deleteTransaction: (id: string) => void;
   updateTransaction: (id: string, data: Partial<Transaction>) => void;
-  adjustBalance: (account: RekeningType, newBalance: number) => void;
+  adjustBalance: (account: RekeningType, newBalance: number, reason?: string) => void;
   needsReconcile: boolean;
   dismissReconcile: () => void;
   exportData: () => BackupData;
   importData: (data: unknown) => { ok: boolean; message: string };
+  audit: AuditEntry[];
+  setOpeningBalances: (
+    date: number,
+    targets: Record<RekeningType, number>,
+  ) => { ok: boolean; message: string };
 }
 
 const FinanceContext = createContext<FinanceState | undefined>(undefined);
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
-  const [projects, setProjects] = useState<Project[]>(() => readJson(KEY_PROJECTS, []));
+  const authUser = useAuth().user as NonNullable<ReturnType<typeof useAuth>["user"]>;
+  const actor = useMemo(
+    () => ({ name: authUser.name, role: authUser.role, email: authUser.email }),
+    [authUser.name, authUser.role, authUser.email],
+  );
+  const can = (action: Action) => roleCan(actor.role, action);
+  try {
+    sessionStorage.setItem("seven_actor", actor.name);
+    sessionStorage.setItem("seven_role", actor.role);
+  } catch {
+    /* abaikan */
+  }
+
+  const [projects, setProjects] = useState<Project[]>(() => (firebaseEnabled ? [] : readJson(KEY_PROJECTS, [])));
 
   const [needsReconcile, setNeedsReconcile] = useState<boolean>(
-    () => localStorage.getItem(KEY_RECONCILE) === "true",
+    () => !firebaseEnabled && localStorage.getItem(KEY_RECONCILE) === "true",
   );
 
-  const [transactions, setTransactions] = useState<Transaction[]>(() => {
+  // Semua transaksi termasuk yang dibatalkan (void). Yang dibatalkan tidak ikut perhitungan.
+  const [rawTx, setRawTx] = useState<Transaction[]>(() => {
+    if (firebaseEnabled) return [];
     const saved = readJson<Transaction[]>(KEY_TRANSACTIONS, []);
     if (needsMigration(saved)) {
       // Simpan cadangan data lama sebelum dikonversi
@@ -214,19 +279,129 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return saved;
   });
 
-  const [supports, setSupports] = useState<ProjectSupport[]>(() => readJson(KEY_SUPPORTS, []));
+  // Data lama di browser ini (sebelum penyimpanan online), ditawarkan untuk diunggah sekali.
+  const legacyRef = useRef<{
+    projects: Project[];
+    transactions: Transaction[];
+    supports: ProjectSupport[];
+    settings: FinanceSettings;
+  } | null>(null);
+  if (firebaseEnabled && legacyRef.current === null) {
+    const lp = readJson<Project[]>(KEY_PROJECTS, []);
+    const lt = readJson<Transaction[]>(KEY_TRANSACTIONS, []);
+    if (lp.length > 0 || lt.length > 0) {
+      legacyRef.current = {
+        projects: lp,
+        transactions: needsMigration(lt) ? migrateTransactions(lt) : lt,
+        supports: readJson<ProjectSupport[]>(KEY_SUPPORTS, []),
+        settings: mergeSettings(readJson<Partial<FinanceSettings>>(KEY_SETTINGS, {})),
+      };
+    }
+  }
+
+  const [supports, setSupports] = useState<ProjectSupport[]>(() =>
+    firebaseEnabled ? [] : readJson(KEY_SUPPORTS, []),
+  );
+  const [audit, setAudit] = useState<AuditEntry[]>(() => (firebaseEnabled ? [] : readJson(KEY_AUDIT, [])));
 
   const [filterPeriod, setFilterPeriod] = useState<FilterPeriod>("THIS_CUTOFF");
-  const [settings, setSettings] = useState<FinanceSettings>(() => {
-    const saved = readJson<Partial<FinanceSettings>>(KEY_SETTINGS, {});
-    return {
-      ...DEFAULT_SETTINGS,
-      ...saved,
-      shares: { ...DEFAULT_SETTINGS.shares, ...(saved.shares || {}) },
-    };
+  const [settings, setSettings] = useState<FinanceSettings>(() =>
+    mergeSettings(firebaseEnabled ? undefined : readJson<Partial<FinanceSettings>>(KEY_SETTINGS, {})),
+  );
+
+  // ---------- Sinkronisasi online ----------
+  const projSync = useCollectionSync<Project>({
+    name: "projects",
+    items: projects,
+    setItems: setProjects,
+    enabled: firebaseEnabled,
+    canWrite: true,
+    sort: (a, b) => b.createdAt - a.createdAt,
   });
+  const txSync = useCollectionSync<Transaction>({
+    name: "transactions",
+    items: rawTx,
+    setItems: setRawTx,
+    enabled: firebaseEnabled,
+    canWrite: true,
+  });
+  const supSync = useCollectionSync<ProjectSupport>({
+    name: "supports",
+    items: supports,
+    setItems: setSupports,
+    enabled: firebaseEnabled,
+    canWrite: true,
+    sort: (a, b) => b.date - a.date,
+  });
+  const auditSync = useCollectionSync<AuditEntry>({
+    name: "auditLog",
+    items: audit,
+    setItems: setAudit,
+    enabled: firebaseEnabled,
+    canWrite: true,
+    sort: (a, b) => b.at - a.at,
+    recent: { field: "at", max: 1000 },
+  });
+  const settingsSync = useDocSync<FinanceSettings>({
+    path: ["config", "settings"],
+    value: settings,
+    setValue: (raw) => setSettings(mergeSettings(raw as Partial<FinanceSettings> | undefined)),
+    enabled: firebaseEnabled,
+    canWrite: roleCan(actor.role, "editSettings"),
+  });
+  const syncReady =
+    !firebaseEnabled ||
+    (projSync.hydrated && txSync.hydrated && supSync.hydrated && auditSync.hydrated && settingsSync.hydrated);
+  const syncError = projSync.error || txSync.error || supSync.error || auditSync.error || settingsSync.error;
+
+  // ---------- Jejak audit ----------
+  const denied = (action: Action) => {
+    window.alert(ACTION_DENIED[action]);
+  };
+
+  // Setiap transaksi baru diberi nama penginput; yang diubah diberi nama pengubah.
+  const stamp = (prev: Transaction[], next: Transaction[]): Transaction[] => {
+    const before = new Map(prev.map((t) => [t.id, t]));
+    const now = Date.now();
+    return next.map((t) => {
+      const old = before.get(t.id);
+      if (!old) return t.createdBy ? t : { ...t, createdBy: actor.name };
+      if (old === t) return t;
+      return { ...t, updatedBy: actor.name, updatedAt: now };
+    });
+  };
+  const setTransactions = (updater: (prev: Transaction[]) => Transaction[]) =>
+    setRawTx((prev) => stamp(prev, updater(prev)));
+
+  const transactions = useMemo(() => rawTx.filter((t) => !t.voided), [rawTx]);
+  const voidedTransactions = useMemo(
+    () => rawTx.filter((t) => t.voided).sort((a, b) => (b.voidedAt || 0) - (a.voidedAt || 0)),
+    [rawTx],
+  );
+
+  const logAudit = (
+    action: AuditAction,
+    summary: string,
+    extra?: { target?: string; before?: Record<string, unknown>; after?: Record<string, unknown> },
+  ) => {
+    const entry = makeAuditEntry(action, summary, extra);
+    setAudit((prev) => appendAudit(prev, entry));
+  };
 
   const updateSettings: FinanceState["updateSettings"] = (data) => {
+    if (!can("editSettings")) return denied("editSettings");
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    for (const k of Object.keys(data) as (keyof FinanceSettings)[]) {
+      if (JSON.stringify(settings[k]) !== JSON.stringify(data[k])) {
+        before[k] = settings[k];
+        after[k] = data[k];
+      }
+    }
+    if (Object.keys(after).length > 0) {
+      const entry = makeAuditEntry("SETTINGS", `Pengaturan diubah: ${Object.keys(after).join(", ")}`, { before, after });
+      setAudit((prev) => appendSettingsAudit(prev, entry));
+    }
     setSettings((prev) => ({ ...prev, ...data, shares: { ...prev.shares, ...(data.shares || {}) } }));
   };
 
@@ -235,24 +410,33 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Status ini bisa diset saat migrasi di inisialisasi state transaksi
-    if (localStorage.getItem(KEY_RECONCILE) === "true") setNeedsReconcile(true);
+    if (!firebaseEnabled && localStorage.getItem(KEY_RECONCILE) === "true") setNeedsReconcile(true);
   }, []);
 
+  // Penyimpanan lokal hanya dipakai pada mode lokal (tanpa Firebase)
   useEffect(() => {
-    localStorage.setItem(KEY_PROJECTS, JSON.stringify(projects));
+    if (!firebaseEnabled) localStorage.setItem(KEY_PROJECTS, JSON.stringify(projects));
   }, [projects]);
   useEffect(() => {
-    localStorage.setItem(KEY_TRANSACTIONS, JSON.stringify(transactions));
-  }, [transactions]);
+    if (!firebaseEnabled) localStorage.setItem(KEY_TRANSACTIONS, JSON.stringify(rawTx));
+  }, [rawTx]);
   useEffect(() => {
-    localStorage.setItem(KEY_SUPPORTS, JSON.stringify(supports));
+    if (!firebaseEnabled) localStorage.setItem(KEY_SUPPORTS, JSON.stringify(supports));
   }, [supports]);
   useEffect(() => {
-    localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
+    if (!firebaseEnabled) localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
   }, [settings]);
+  useEffect(() => {
+    if (firebaseEnabled) return;
+    try {
+      localStorage.setItem(KEY_AUDIT, JSON.stringify(audit.slice(0, 1000)));
+    } catch {
+      /* penyimpanan penuh: jejak tidak boleh menghentikan pencatatan keuangan */
+    }
+  }, [audit]);
 
   const dismissReconcile = () => {
-    localStorage.removeItem(KEY_RECONCILE);
+    if (!firebaseEnabled) localStorage.removeItem(KEY_RECONCILE);
     setNeedsReconcile(false);
   };
 
@@ -275,6 +459,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       projectId: project.id,
       incomeType: input.incomeType,
       account: "REK1",
+      evidenceUrl: input.evidenceUrl?.trim() || undefined,
     };
     if (!input.allocate) return [income];
     // Utang project: pelunasan mengisi kebutuhan proyeknya dulu (waterfall)
@@ -303,6 +488,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   ) => {
     const createdAt = firstPayment?.date ?? Date.now();
     if (firstPayment && firstPayment.amount > 0 && isLocked(firstPayment.date)) return;
+    logAudit("PROJECT_ADD", `Proyek baru: ${name} (${formatRupiah(totalValue)})`, {
+      after: { name, totalValue, dp: firstPayment?.amount ?? 0 },
+    });
     const newProject: Project = {
       id: generateId(),
       name,
@@ -418,6 +606,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const confirmTransfers: FinanceState["confirmTransfers"] = (ids, date = Date.now()) => {
     const set = new Set(ids);
+    logAudit("TRANSFER_CONFIRM", `${ids.length} arahan transfer dikonfirmasi`, {
+      after: { ids: ids.length, date },
+    });
     // Tanggal = hari admin benar-benar transfer di bank (tidak boleh masuk periode yang sudah ditutup)
     setTransactions((prev) =>
       prev.map((t) =>
@@ -457,6 +648,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const receivePayment: FinanceState["receivePayment"] = (input) => {
     const project = projects.find((p) => p.id === input.projectId);
     if (!project || isLocked(input.date)) return;
+    logAudit("PAYMENT", `${project.name}: ${input.incomeType} ${formatRupiah(input.amount)}`, {
+      target: project.id,
+      after: { amount: input.amount, incomeType: input.incomeType, date: input.date, allocate: input.allocate },
+    });
     let extra: Transaction[] = [];
     if (input.settleSupports) {
       const outstanding = outstandingSupportFor(supports, project.id);
@@ -473,6 +668,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const completeProject: FinanceState["completeProject"] = (projectId, date) => {
     if (isLocked(date)) return;
+    const proj = projects.find((p) => p.id === projectId);
+    logAudit("PROJECT_STATUS", `Serah terima proyek: ${proj?.name ?? projectId}`, {
+      target: projectId,
+      before: { status: proj?.status },
+      after: { status: "COMPLETED", completedAt: date },
+    });
     setProjects((prev) =>
       prev.map((p) => (p.id === projectId ? { ...p, status: "COMPLETED", completedAt: date } : p)),
     );
@@ -481,6 +682,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const reopenProject: FinanceState["reopenProject"] = (projectId) => {
     const p0 = projects.find((p) => p.id === projectId);
     if (p0?.completedAt && isLocked(p0.completedAt)) return;
+    logAudit("PROJECT_STATUS", `Serah terima dibatalkan: ${p0?.name ?? projectId}`, {
+      target: projectId,
+      before: { status: p0?.status, completedAt: p0?.completedAt },
+      after: { status: "ONGOING" },
+    });
     setProjects((prev) =>
       prev.map((p) =>
         p.id === projectId ? { ...p, status: "ONGOING", completedAt: undefined } : p,
@@ -489,6 +695,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   };
 
   const archiveProject: FinanceState["archiveProject"] = (projectId, archived) => {
+    if (!can("archiveProject")) return denied("archiveProject");
+    const pa = projects.find((p) => p.id === projectId);
+    logAudit("PROJECT_STATUS", `${archived ? "Arsip" : "Buka arsip"} proyek: ${pa?.name ?? projectId}`, {
+      target: projectId,
+      before: { archived: !!pa?.archived },
+      after: { archived },
+    });
     setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, archived } : p)));
   };
 
@@ -497,6 +710,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       transactions.some((t) => t.projectId === id) ||
       supports.some((s) => s.fromProjectId === id || s.toProjectId === id);
     if (hasData) return false;
+    if (!can("deleteProject")) {
+      denied("deleteProject");
+      return false;
+    }
+    const pd = projects.find((p) => p.id === id);
+    logAudit("PROJECT_DELETE", `Hapus proyek: ${pd?.name ?? id}`, {
+      target: id,
+      before: { name: pd?.name, totalValue: pd?.totalValue },
+    });
     setProjects((prev) => prev.filter((p) => p.id !== id));
     return true;
   };
@@ -510,19 +732,35 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     category,
     projectId,
     date = Date.now(),
+    evidenceUrl,
+    extra,
   ) => {
     if (isLocked(date)) return;
+    logAudit("TX_ADD", `Biaya ${formatRupiah(amount)}: ${description}`, {
+      after: snapshotTx({ type: "EXPENSE", amount, description, expenseCategory: category, expenseAccount: account, projectId, date, evidenceUrl, ...extra }),
+    });
+    // Pengeluaran besar dan prive/dividen perlu persetujuan owner (owner sendiri otomatis disetujui)
+    const isWithdrawal = category.includes("Prive") || category.startsWith("Profit");
+    const needsApproval = amount > settings.approvalLimit || isWithdrawal;
+    const byOwner = actor.role === "OWNER";
+    const now = Date.now();
     setTransactions((prev) => [
       {
         id: generateId(),
         date,
-        createdAt: Date.now(),
+        createdAt: now,
         description,
         type: "EXPENSE",
         amount,
         expenseAccount: account,
         expenseCategory: category,
         projectId,
+        evidenceUrl: evidenceUrl?.trim() || undefined,
+        approval: needsApproval ? (byOwner ? "APPROVED" : "PENDING") : undefined,
+        approvedBy: needsApproval && byOwner ? actor.name : undefined,
+        approvedAt: needsApproval && byOwner ? now : undefined,
+        ...(extra?.lossCause ? { lossCause: extra.lossCause } : {}),
+        ...(extra?.overCap ? { overCap: true } : {}),
       },
       ...prev,
     ]);
@@ -537,6 +775,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     projectId,
   ) => {
     if (from === to || isLocked(date)) return;
+    logAudit("TX_ADD", `Transfer ${from} → ${to} ${formatRupiah(amount)}`, {
+      after: snapshotTx({ type: "TRANSFER", amount, description, fromAccount: from, toAccount: to, projectId, date }),
+    });
     setTransactions((prev) => [
       {
         id: generateId(),
@@ -567,6 +808,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     toAccount,
   ) => {
     if (isLocked(date)) return;
+    logAudit("SUPPORT", `Talangan ${formatRupiah(amount)}: ${fromProjectName} → ${toProjectName}`, {
+      after: { amount, from: fromProjectName, to: toProjectName, date },
+    });
     const supportId = generateId();
     const destAccount = toAccount || account;
     const newSupport: ProjectSupport = {
@@ -614,6 +858,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const settleSupport: FinanceState["settleSupport"] = (supportId, date = Date.now()) => {
     const sup = supports.find((s) => s.id === supportId);
     if (!sup || sup.status === "RETURNED" || isLocked(date)) return;
+    logAudit("SUPPORT", `Talangan dikembalikan ${formatRupiah(sup.amount)}: ${sup.toProjectName} → ${sup.fromProjectName}`, {
+      target: supportId,
+      before: { status: sup.status },
+      after: { status: "RETURNED", date },
+    });
     setSupports((prev) =>
       prev.map((s) => (s.id === supportId ? { ...s, status: "RETURNED", returnedAt: date } : s)),
     );
@@ -621,22 +870,40 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteSupport: FinanceState["deleteSupport"] = (supportId) => {
+    if (!can("void")) return denied("void");
     if (transactions.some((t) => t.supportId === supportId && isLocked(t.date))) return;
+    const sup = supports.find((s) => s.id === supportId);
+    const now = Date.now();
+    logAudit("SUPPORT", `Talangan dihapus: ${sup ? `${sup.fromProjectName} → ${sup.toProjectName}` : supportId}`, {
+      target: supportId,
+      before: sup ? { amount: sup.amount, status: sup.status } : undefined,
+    });
     setSupports((prev) => prev.filter((s) => s.id !== supportId));
-    setTransactions((prev) => prev.filter((t) => t.supportId !== supportId));
+    // Transaksi talangan dibatalkan (void), tidak dihapus, agar jejaknya tetap ada
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.supportId === supportId && !t.voided
+          ? { ...t, voided: true, voidReason: "Talangan dihapus", voidedBy: actor.name, voidedAt: now }
+          : t,
+      ),
+    );
   };
 
   // ---------- Rekonsiliasi saldo ----------
 
-  const adjustBalance: FinanceState["adjustBalance"] = (account, newBalance) => {
+  const adjustBalance: FinanceState["adjustBalance"] = (account, newBalance, reason) => {
     const current = computeBalances(transactions)[account];
     const diff = Math.round(newBalance - current);
     if (diff === 0) return;
+    logAudit("BALANCE_ADJUST", `Penyesuaian saldo ${account}: ${formatRupiah(current)} → ${formatRupiah(newBalance)}${reason ? ` · ${reason}` : ""}`, {
+      before: { account, saldo: current },
+      after: { account, saldo: newBalance, selisih: diff, ...(reason ? { alasan: reason } : {}) },
+    });
     const base = {
       id: generateId(),
       date: Date.now(),
       createdAt: Date.now(),
-      description: `Penyesuaian Saldo Manual (${account})`,
+      description: `Penyesuaian Saldo Manual (${account})${reason ? ` - ${reason}` : ""}`,
       amount: Math.abs(diff),
       isAdjustment: true,
     };
@@ -647,19 +914,44 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setTransactions((prev) => [tx, ...prev]);
   };
 
-  // ---------- Edit / hapus transaksi ----------
+  // ---------- Edit / batalkan transaksi ----------
 
-  const deleteTransaction: FinanceState["deleteTransaction"] = (id) => {
-    // Menghapus uang masuk juga menghapus transfer alokasinya
+  const voidTransaction: FinanceState["voidTransaction"] = (id, reason) => {
+    if (!can("void")) return { ok: false, message: ACTION_DENIED.void };
+    const why = reason.trim();
+    if (why.length < 5) return { ok: false, message: "Alasan pembatalan wajib diisi (minimal 5 karakter)." };
     const t0 = transactions.find((t) => t.id === id);
-    if (!t0 || isLocked(t0.date)) return;
-    setTransactions((prev) => prev.filter((t) => t.id !== id && t.parentId !== id));
+    if (!t0) return { ok: false, message: "Transaksi tidak ditemukan atau sudah dibatalkan." };
+    if (isLocked(t0.date)) return { ok: false, message: "Transaksi ada di periode yang sudah tutup buku." };
+    if (t0.supportId) return { ok: false, message: "Transaksi talangan dikelola dari menu Talangan." };
+    const now = Date.now();
+    // Membatalkan uang masuk ikut membatalkan transfer alokasinya
+    setTransactions((prev) =>
+      prev.map((t) =>
+        (t.id === id || t.parentId === id) && !t.voided
+          ? { ...t, voided: true, voidReason: why, voidedBy: actor.name, voidedAt: now }
+          : t,
+      ),
+    );
+    logAudit("TX_VOID", `Batalkan ${formatRupiah(t0.amount)}: ${t0.description} · alasan: ${why}`, {
+      target: id,
+      before: snapshotTx(t0),
+      after: { voided: true, voidReason: why },
+    });
+    return { ok: true, message: "Transaksi dibatalkan dan tercatat di log." };
   };
 
   const updateTransaction: FinanceState["updateTransaction"] = (id, data) => {
+    const orig0 = transactions.find((t) => t.id === id);
+    if (orig0 && !isLocked(orig0.date) && !(data.date !== undefined && isLocked(data.date))) {
+      const d = diffFields(snapshotTx(orig0), snapshotTx({ ...orig0, ...data }));
+      if (Object.keys(d.after).length > 0) {
+        logAudit("TX_EDIT", `Ubah transaksi: ${orig0.description}`, { target: id, before: d.before, after: d.after });
+      }
+    }
     setTransactions((prev) => {
       const orig = prev.find((t) => t.id === id);
-      if (!orig || isLocked(orig.date) || (data.date !== undefined && isLocked(data.date))) return prev;
+      if (!orig || orig.voided || isLocked(orig.date) || (data.date !== undefined && isLocked(data.date))) return prev;
       const amountChanged =
         data.amount !== undefined && data.amount !== orig.amount && orig.amount > 0;
       const ratio = amountChanged ? (data.amount as number) / orig.amount : 1;
@@ -678,11 +970,45 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  // ---------- Saldo pembukaan ----------
+
+  const setOpeningBalances: FinanceState["setOpeningBalances"] = (date, targets) => {
+    if (!can("editSettings")) return { ok: false, message: "Saldo pembukaan hanya dapat diisi oleh Owner." };
+    if (isLocked(date)) {
+      return { ok: false, message: "Tanggal pembukaan masuk periode yang sudah tutup buku." };
+    }
+    const opening = buildOpeningTransactions(transactions, targets, date);
+    const before = computeBalances(transactions.filter((t) => !t.isOpening));
+    // Saldo pembukaan lama dibatalkan (bukan dihapus) agar tetap tercatat dan bisa ditelusuri
+    const nowTs = Date.now();
+    setTransactions((prev) => [
+      ...opening,
+      ...prev.map((t) =>
+        t.isOpening && !t.voided
+          ? { ...t, voided: true, voidReason: "Diganti saldo pembukaan baru", voidedBy: actor.name, voidedAt: nowTs }
+          : t,
+      ),
+    ]);
+    setSettings((prev) => ({ ...prev, openingDate: date }));
+    logAudit("OPENING_BALANCE", `Saldo pembukaan diisi (${opening.length} rekening disesuaikan)`, {
+      before: { saldoAplikasi: before },
+      after: { saldoBank: targets, tanggal: date },
+    });
+    return {
+      ok: true,
+      message:
+        opening.length === 0
+          ? "Saldo aplikasi sudah sama dengan saldo bank. Tidak ada penyesuaian."
+          : `Saldo pembukaan tersimpan; ${opening.length} rekening disesuaikan.`,
+    };
+  };
+
   // ---------- Tutup buku ----------
 
   const currentPeriod = useMemo(() => periodOfTs(Date.now()), []);
 
   const closePeriod: FinanceState["closePeriod"] = (key) => {
+    if (!can("closePeriod")) return { ok: false, message: ACTION_DENIED.closePeriod };
     const [y, m] = key.split("-").map(Number);
     const p = periodInfo(y, m);
     if (p.end.getTime() >= periodOfTs(Date.now()).start.getTime()) {
@@ -697,15 +1023,33 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (pend > 0) {
       return { ok: false, message: `Masih ada ${pend} arahan transfer di periode ${p.label} yang belum dikonfirmasi.` };
     }
+    const approvalsOpen = transactions.filter(
+      (t) => (t.approval === "PENDING" || t.approval === "REJECTED") && inPeriod(p, t.date),
+    ).length;
+    if (approvalsOpen > 0) {
+      return {
+        ok: false,
+        message: `Masih ada ${approvalsOpen} pengeluaran di periode ${p.label} yang belum disetujui owner (atau ditolak dan belum dikoreksi).`,
+      };
+    }
+    logAudit("PERIOD_CLOSE", `Tutup buku periode ${p.label}`, {
+      before: { closedThrough: settings.closedThrough },
+      after: { closedThrough: key },
+    });
     setSettings((prev) => ({ ...prev, closedThrough: key }));
     return { ok: true, message: `Periode ${p.label} sudah tutup buku.` };
   };
 
   const reopenPeriod = () => {
+    if (!can("reopenPeriod")) return denied("reopenPeriod");
     if (!settings.closedThrough) return;
     const [cy, cm] = settings.closedThrough.split("-").map(Number);
     const p = periodInfo(cy, cm);
     const prev = shiftPeriod(p, -1);
+    logAudit("PERIOD_REOPEN", `Periode ${p.label} dibuka kembali`, {
+      before: { closedThrough: settings.closedThrough },
+      after: { closedThrough: prev.key },
+    });
     setSettings((s) => ({ ...s, closedThrough: s.closedThrough === p.key ? prev.key : s.closedThrough }));
   };
 
@@ -716,20 +1060,26 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     version: 2,
     exportedAt: Date.now(),
     projects,
-    transactions,
+    transactions: rawTx,
     supports,
     settings,
+    audit,
   });
 
   const importData: FinanceState["importData"] = (data) => {
+    if (!can("restore")) return { ok: false, message: ACTION_DENIED.restore };
     const d = data as Partial<BackupData>;
     if (!d || !Array.isArray(d.projects) || !Array.isArray(d.transactions)) {
       return { ok: false, message: "File backup tidak valid." };
     }
     const tx = needsMigration(d.transactions) ? migrateTransactions(d.transactions) : d.transactions;
     setProjects(d.projects);
-    setTransactions(tx);
+    setRawTx(tx);
     setSupports(Array.isArray(d.supports) ? d.supports : []);
+    logAudit("IMPORT", `Backup dipulihkan: ${d.projects.length} proyek, ${tx.length} transaksi`, {
+      after: { proyek: d.projects.length, transaksi: tx.length },
+    });
+    if (Array.isArray(d.audit)) setAudit((prev) => mergeAudit(prev, d.audit as AuditEntry[]));
     if (d.settings) updateSettings(d.settings);
     return {
       ok: true,
@@ -796,6 +1146,54 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [sortedTransactions],
   );
 
+  const pendingApprovals = useMemo(
+    () => sortedTransactions.filter((t) => t.approval === "PENDING" || t.approval === "REJECTED"),
+    [sortedTransactions],
+  );
+
+  const decideExpense = (id: string, decision: "APPROVED" | "REJECTED", note?: string) => {
+    if (!can("approve")) return denied("approve");
+    const t0 = transactions.find((t) => t.id === id);
+    if (!t0 || !t0.approval) return;
+    const now = Date.now();
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, approval: decision, approvedBy: actor.name, approvedAt: now, approvalNote: note || undefined } : t,
+      ),
+    );
+    logAudit(decision === "APPROVED" ? "TX_APPROVE" : "TX_REJECT", `${t0.description} · ${formatRupiah(t0.amount)}${note ? ` · ${note}` : ""}`, {
+      target: id,
+      after: { approval: decision },
+    });
+  };
+  const approveExpense: FinanceState["approveExpense"] = (id, note) => decideExpense(id, "APPROVED", note);
+  const rejectExpense: FinanceState["rejectExpense"] = (id, note) => decideExpense(id, "REJECTED", note);
+
+  // Unggah data lama dari browser ini ke penyimpanan online (sekali, oleh owner, saat server masih kosong)
+  const legacyAvailable =
+    firebaseEnabled &&
+    syncReady &&
+    !!legacyRef.current &&
+    projects.length === 0 &&
+    rawTx.length === 0 &&
+    supports.length === 0 &&
+    can("restore");
+  const importLegacyLocal: FinanceState["importLegacyLocal"] = () => {
+    const legacy = legacyRef.current;
+    if (!legacy || !can("restore")) return { ok: false, message: "Tidak ada data lama yang bisa diunggah." };
+    if (projects.length > 0 || rawTx.length > 0) return { ok: false, message: "Penyimpanan online sudah berisi data." };
+    setProjects(legacy.projects);
+    setRawTx(legacy.transactions);
+    setSupports(legacy.supports);
+    setSettings(legacy.settings);
+    logAudit("LEGACY_UPLOAD", `Data lama diunggah: ${legacy.projects.length} proyek, ${legacy.transactions.length} transaksi`);
+    legacyRef.current = null;
+    return {
+      ok: true,
+      message: `Berhasil mengunggah ${legacy.projects.length} proyek dan ${legacy.transactions.length} transaksi.`,
+    };
+  };
+
   const debt = useMemo(
     () => summarizeDebt(projects, transactions, supports, settings.shares),
     [projects, transactions, supports, settings.shares],
@@ -813,9 +1211,37 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [filteredTransactions],
   );
 
+  if (!syncReady) {
+    if (syncError) {
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+          <div className="max-w-md bg-white border border-rose-200 rounded-2xl p-6 text-sm text-slate-700">
+            <p className="font-bold text-rose-700 mb-2">Data keuangan belum bisa dimuat</p>
+            <p className="break-words">{syncError}</p>
+            <p className="mt-3 text-xs text-slate-500">
+              Pastikan aturan keamanan Firestore sudah dipasang dan akun ini sudah diberi peran (lihat FIREBASE-SETUP.md).
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return <LoadingScreen label="Menyinkronkan data keuangan..." />;
+  }
+
   return (
     <FinanceContext.Provider
       value={{
+        actor,
+        can,
+        syncMode: firebaseEnabled ? "firebase" : "local",
+        syncError,
+        legacyAvailable,
+        importLegacyLocal,
+        voidedTransactions,
+        voidTransaction,
+        pendingApprovals,
+        approveExpense,
+        rejectExpense,
         projects,
         activeProjects,
         transactions: sortedTransactions,
@@ -851,13 +1277,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         deleteSupport,
         balances,
         filteredBalances,
-        deleteTransaction,
         updateTransaction,
         adjustBalance,
         needsReconcile,
         dismissReconcile,
         exportData,
         importData,
+        audit,
+        setOpeningBalances,
       }}
     >
       {children}

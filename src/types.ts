@@ -94,10 +94,37 @@ export const INCOME_TYPE_LABEL: Record<IncomeType, string> = {
   PELUNASAN_40: "Pelunasan",
 };
 
+export type Role = "OWNER" | "FINANCE" | "AKUNTAN";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  OWNER: "Owner",
+  FINANCE: "Finance & Client Relation",
+  AKUNTAN: "Akuntan / Admin Keuangan",
+};
+
+/** Persetujuan owner untuk pengeluaran di atas batas (FinanceSettings.approvalLimit). */
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+
 export interface Transaction {
   id: string;
   date: number; // tanggal transaksi sebenarnya (bisa diisi mundur)
   createdAt?: number; // kapan dicatat di aplikasi
+  // ---- Jejak audit ----
+  createdBy?: string; // nama pengguna yang menginput
+  updatedBy?: string; // pengguna terakhir yang mengubah
+  updatedAt?: number;
+  // Transaksi tidak dihapus, hanya dibatalkan (void) beserta alasannya
+  voided?: boolean;
+  voidReason?: string;
+  voidedBy?: string;
+  voidedAt?: number;
+  // Bukti transaksi (link foto/Google Drive nota atau bukti transfer)
+  evidenceUrl?: string;
+  // Persetujuan owner (hanya untuk pengeluaran di atas batas)
+  approval?: ApprovalStatus;
+  approvedBy?: string;
+  approvedAt?: number;
+  approvalNote?: string;
   description: string;
   // INCOME   = uang masuk ke salah satu rekening
   // EXPENSE  = uang keluar dari salah satu rekening
@@ -122,6 +149,9 @@ export interface Transaction {
 
   supportId?: string; // terkait talangan / subsidi silang
   isAdjustment?: boolean; // penyesuaian saldo (rekonsiliasi), bukan omset/biaya
+  isOpening?: boolean; // saldo pembukaan sistem (juga isAdjustment, tidak masuk omset/biaya)
+  lossCause?: LossCause; // sebab biaya kontingensi (kerugian yang tidak direncanakan)
+  overCap?: boolean; // biaya kontingensi yang disetujui melewati plafon proyek
   pending?: boolean; // TRANSFER arahan yang belum dikerjakan admin di bank (belum mengubah saldo)
 }
 
@@ -166,6 +196,10 @@ export interface FinanceSettings {
   slotsPerPeriod: number; // kapasitas produksi penuh per periode
   baseWorkdays: number; // hari kerja periode penuh
   closedThrough?: string; // periode terakhir yang sudah tutup buku, mis. "2026-11"
+  approvalLimit: number; // pengeluaran di atas nominal ini wajib persetujuan owner
+  requireEvidence: boolean; // wajib mengisi link bukti untuk pengeluaran & pembayaran klien
+  openingDate?: number; // tanggal saldo pembukaan sistem (saldo bank pada hari itu)
+  contingencyCapPct: number; // plafon kerugian per proyek (% nilai kontrak); di atasnya perlu persetujuan
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
@@ -177,10 +211,63 @@ export const DEFAULT_SETTINGS: FinanceSettings = {
   slotValue: 30000000,
   slotsPerPeriod: 12,
   baseWorkdays: 26,
+  approvalLimit: 5000000,
+  requireEvidence: true,
+  contingencyCapPct: 7,
 };
+
+// ---------- Log aktivitas (audit trail) ----------
 
 /** Durasi standar (hari kerja) setelah DP / kick off. */
 export const DURATIONS: Record<ProjectCategory, { produksi: number; instalasi: number }> = {
   REGULER: { produksi: 7, instalasi: 1 },
   PREMIUM: { produksi: 10, instalasi: 3 },
+};
+
+// ---------- Jejak perubahan ----------
+
+export type AuditAction =
+  | "TX_ADD"
+  | "TX_EDIT"
+  | "TX_DELETE"
+  | "PAYMENT"
+  | "TRANSFER_CONFIRM"
+  | "PROJECT_ADD"
+  | "PROJECT_STATUS"
+  | "PROJECT_DELETE"
+  | "SUPPORT"
+  | "BALANCE_ADJUST"
+  | "OPENING_BALANCE"
+  | "PERIOD_CLOSE"
+  | "PERIOD_REOPEN"
+  | "SETTINGS"
+  | "IMPORT"
+  | "TX_VOID"
+  | "TX_APPROVE"
+  | "TX_REJECT"
+  | "LEGACY_UPLOAD";
+
+/** Satu baris jejak perubahan: siapa, kapan, apa, nilai sebelum dan sesudah. */
+export interface AuditEntry {
+  id: string;
+  at: number; // waktu kejadian
+  actor: string; // pengguna yang melakukan
+  role?: Role; // peran pengguna saat melakukan
+  action: AuditAction;
+  summary: string; // kalimat singkat yang bisa dibaca
+  target?: string; // id transaksi / proyek terkait
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}
+
+// ---------- Kontingensi (dana tak terduga) per proyek ----------
+
+/** Sebab biaya tak terduga. Dipisah supaya terlihat dari mana kerugian paling sering datang. */
+export type LossCause = "INTERNAL" | "VENDOR" | "BISNIS" | "EKSTERNAL";
+
+export const LOSS_CAUSE_LABEL: Record<LossCause, string> = {
+  INTERNAL: "Kesalahan internal (karyawan)",
+  VENDOR: "Kesalahan tukang / vendor",
+  BISNIS: "Keputusan bisnis (mengalah demi klien)",
+  EKSTERNAL: "Kejadian eksternal (harga bahan, dll.)",
 };
