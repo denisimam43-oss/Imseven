@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useFinance } from "../store/FinanceContext";
-import { isRealIncome, isRealExpense, isHpp, sharesFor, privePctFor, isLegacyProject } from "../finance";
-import { uiAlert } from "../dialog";
+import { isRealIncome, isRealExpense, isHpp, sharesFor, privePctFor, isLegacyProject, LEGACY_POLICY } from "../finance";
+import { uiAlert, uiConfirm } from "../dialog";
 import type { Project } from "../types";
 import {
   isContingencyCategory,
@@ -384,7 +384,17 @@ type HppRow = { p: Project; ps: { bahan: number; labour: number; kontingensi: nu
 
 /** Lock budget per proyek. Owner & Finance bisa menyesuaikan porsi bahan, labour, dan tak terduga per proyek. */
 function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
-  const { settings, can, setProjectBudgetLock } = useFinance();
+  const { settings, can, setProjectBudgetLock, migrateProjectPolicy } = useFinance();
+  const migrate = async (r: HppRow) => {
+    if (
+      !(await uiConfirm(
+        `Pindahkan ${r.p.name} ke kebijakan Des 2026?\n\nPorsi proyek ini menjadi bahan ${sh.bahan}, labour ${sh.labour}, ops ${sh.ops}, prive ${sh.prive}, biaya tetap ${sh.expense}, kontingensi ${sh.kontingensi}, profit ${sh.profit}. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
+      ))
+    )
+      return;
+    const res = migrateProjectPolicy(r.p.id);
+    await uiAlert(res.message);
+  };
   const sh = settings.shares;
   const editable = can("adjustBudget");
   const [editId, setEditId] = useState<string | null>(null);
@@ -408,7 +418,7 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
   if (rows.length === 0) return null;
 
   const editRow = rows.find((r) => r.p.id === editId);
-  const base = sharesFor(editRow ? { createdAt: editRow.p.createdAt } : undefined, sh);
+  const base = editRow && isLegacyProject(editRow.p) ? LEGACY_POLICY.shares : sh;
   const fDelta = num(form.bahan) - base.bahan + (num(form.labour) - base.labour) + (num(form.kontingensi) - base.kontingensi);
 
   return (
@@ -473,6 +483,14 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
                         >
                           <SlidersHorizontal size={12} /> {editing ? "Tutup" : "Atur"}
                         </button>
+                        {isLegacyProject(r.p) && settings.policyV2From && r.p.status !== "COMPLETED" && (
+                          <button
+                            onClick={() => migrate(r)}
+                            className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 rounded-lg text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            Pindah ke Des 2026
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>

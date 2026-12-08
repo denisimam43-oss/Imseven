@@ -19,6 +19,7 @@ import {
   IncomeType,
   FinanceSettings,
   DEFAULT_SETTINGS,
+  REKENING_LABEL,
   ProjectCategory,
   PaymentScheme,
   AuditAction,
@@ -62,6 +63,9 @@ import {
   sharesFor,
   setPolicyV2From,
   buildBahanSurplusTransfer,
+  buildPolicyMigrationTransfers,
+  isLegacyProject,
+  LEGACY_POLICY,
 } from "../finance";
 import { uiAlert } from "../dialog";
 
@@ -185,6 +189,7 @@ interface FinanceState {
     projectId: string,
     lock: { bahan: number; labour: number; kontingensi: number; note: string } | null,
   ) => { ok: boolean; message: string };
+  migrateProjectPolicy: (projectId: string) => { ok: boolean; message: string };
   setDebtStatus: (projectId: string, isDebt: boolean, remainingFund?: number) => void;
   fundFromRecovery: (projectId: string, amount: number) => void;
   receivePayment: (input: PaymentInput) => void;
@@ -672,7 +677,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!can("adjustBudget")) return { ok: false, message: ACTION_DENIED.adjustBudget };
     const project = projects.find((p) => p.id === projectId);
     if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
-    const sh = sharesFor({ createdAt: project.createdAt }, settings.shares);
+    const sh = isLegacyProject(project) ? LEGACY_POLICY.shares : settings.shares;
+    const keepV2 = project.budgetLock?.policy === "V2";
     const pct = (n: number) => `${Number(n.toFixed(2))}%`;
     if (lock) {
       const vals = [lock.bahan, lock.labour, lock.kontingensi];
@@ -700,12 +706,51 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       prev.map((p) => {
         if (p.id !== projectId) return p;
         const { budgetLock: _old, ...rest } = p;
-        return lock
-          ? { ...rest, budgetLock: { bahan: lock.bahan, labour: lock.labour, kontingensi: lock.kontingensi, note: lock.note.trim(), by: actor.name, at: Date.now() } }
+        const pol = keepV2 ? { policy: "V2" as const } : {};
+        if (lock)
+          return { ...rest, budgetLock: { bahan: lock.bahan, labour: lock.labour, kontingensi: lock.kontingensi, note: lock.note.trim(), by: actor.name, at: Date.now(), ...pol } };
+        // proyek yang sudah dipindah ke kebijakan Des 2026 tetap di kebijakan baru dengan porsi standar
+        return keepV2
+          ? { ...rest, budgetLock: { bahan: sh.bahan, labour: sh.labour, kontingensi: sh.kontingensi, note: "Kebijakan Des 2026 (standar)", by: actor.name, at: Date.now(), policy: "V2" as const } }
           : rest;
       }),
     );
     return { ok: true, message: lock ? "Lock budget proyek disimpan." : "Lock budget dikembalikan ke standar." };
+  };
+
+  const migrateProjectPolicy: FinanceState["migrateProjectPolicy"] = (projectId) => {
+    if (!can("adjustBudget")) return { ok: false, message: ACTION_DENIED.adjustBudget };
+    const project = projects.find((p) => p.id === projectId);
+    if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!settings.policyV2From) return { ok: false, message: "Kebijakan Des 2026 belum diterapkan di tab Kewajiban, Aset & Neraca." };
+    if (!isLegacyProject(project, settings.policyV2From)) return { ok: false, message: "Proyek ini sudah memakai kebijakan Des 2026." };
+    if (project.status === "COMPLETED") return { ok: false, message: "Proyek sudah serah terima; tidak perlu dipindah." };
+    const sh = settings.shares;
+    const budgetLock = {
+      bahan: sh.bahan,
+      labour: sh.labour,
+      kontingensi: sh.kontingensi,
+      note: "Dipindah ke kebijakan Des 2026",
+      by: actor.name,
+      at: Date.now(),
+      policy: "V2" as const,
+    };
+    const moved = { ...project, budgetLock };
+    const pol = policyFor(moved, settings);
+    const fix = pol ? buildPolicyMigrationTransfers(moved, transactions, sh, pol, Date.now()) : [];
+    logAudit("BUDGET_LOCK", `Pindah ke kebijakan Des 2026: ${project.name}${fix.length ? ` · koreksi ${formatRupiah(fix[0].amount)}` : ""}`, {
+      target: projectId,
+      before: { kebijakan: "lama" },
+      after: { kebijakan: "Des 2026", koreksi: fix[0]?.amount ?? 0 },
+    });
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, budgetLock } : p)));
+    if (fix.length) setTransactions((prev) => [...fix, ...prev]);
+    return {
+      ok: true,
+      message: fix.length
+        ? `${project.name} sekarang memakai kebijakan Des 2026. Ada arahan transfer koreksi ${formatRupiah(fix[0].amount)} (${REKENING_LABEL[fix[0].fromAccount!]} → ${REKENING_LABEL[fix[0].toAccount!]}) di panel Arahan Admin.`
+        : `${project.name} sekarang memakai kebijakan Des 2026.`,
+    };
   };
 
   const setProjectPlan: FinanceState["setProjectPlan"] = (projectId, input) => {
@@ -1541,6 +1586,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         addProject,
         updateProject,
         setProjectBudgetLock,
+        migrateProjectPolicy,
         setProjectPlan,
         pendingTransfers,
         confirmTransfers,

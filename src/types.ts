@@ -260,6 +260,7 @@ export interface ProjectBudgetLock {
   note: string; // alasan
   by: string;
   at: number;
+  policy?: "V2"; // proyek lama yang dipindah ke kebijakan Des 2026
 }
 
 export interface AllocationShares {

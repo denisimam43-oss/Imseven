@@ -152,8 +152,52 @@ export function setPolicyV2From(ts: number | undefined) {
 }
 
 /** Proyek lama: dibuat sebelum kebijakan Des 2026 diterapkan. */
-export function isLegacyProject(project: { createdAt?: number } | undefined, cutoff: number | undefined = POLICY_V2_FROM) {
+export function isLegacyProject(
+  project: { createdAt?: number; budgetLock?: object } | undefined,
+  cutoff: number | undefined = POLICY_V2_FROM,
+) {
+  if ((project?.budgetLock as { policy?: string } | undefined)?.policy === "V2") return false; // sudah dipindah ke kebijakan Des 2026
   return !!cutoff && !!project?.createdAt && project.createdAt < cutoff;
+}
+
+/**
+ * Pindah proyek lama ke kebijakan Des 2026: bandingkan alokasi uang masuk yang sudah ditransfer
+ * (Rekening Transit -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
+ */
+export function buildPolicyMigrationTransfers(
+  project: { id: string; name: string; totalValue: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } },
+  transactions: Transaction[],
+  shares: AllocationShares,
+  pol: DpPolicy,
+  date: number,
+): Transaction[] {
+  const received = transactions.filter((t) => t.projectId === project.id && isRealIncome(t)).reduce((s, t) => s + t.amount, 0);
+  if (received <= 0) return [];
+  const target = computePolicyAllocation(received, shares, project.totalValue, 0, { ...pol, handedOver: false });
+  const done = { REK2: 0, REK3: 0 };
+  for (const t of transactions) {
+    if (t.projectId !== project.id || t.type !== "TRANSFER" || t.voided) continue;
+    if (t.fromAccount === "REK1" && (t.toAccount === "REK2" || t.toAccount === "REK3")) done[t.toAccount] += t.amount;
+  }
+  const d2 = target.REK2 - done.REK2;
+  const d3 = target.REK3 - done.REK3;
+  const amount = Math.round(Math.min(Math.abs(d2), Math.abs(d3)));
+  if (amount <= 0 || Math.sign(d2) === Math.sign(d3)) return [];
+  const [from, to] = d2 > 0 ? (["REK3", "REK2"] as const) : (["REK2", "REK3"] as const);
+  return [
+    {
+      id: generateId(),
+      date,
+      createdAt: Date.now(),
+      description: `Koreksi pindah ke kebijakan Des 2026 ${REKENING_LABEL[from]} → ${REKENING_LABEL[to]} - ${project.name}`,
+      type: "TRANSFER",
+      amount,
+      fromAccount: from,
+      toAccount: to,
+      projectId: project.id,
+      pending: true,
+    },
+  ];
 }
 
 /** Hak prive per proyek (% kontrak), mengikuti kebijakan yang berlaku untuk proyek itu. */
