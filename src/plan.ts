@@ -163,7 +163,9 @@ export function planStatus(project: Project, transactions: Transaction[], today 
 
 export { isOwnerWithdrawal };
 
-const HPP_EST_PCT = (s: FinanceSettings) => (s.shares.bahan + s.shares.labour) / 100;
+// Estimasi HPP proyek: mengikuti lock budget khusus proyek bila ada, selain itu porsi standar
+const HPP_EST_PCT = (s: FinanceSettings, p?: { budgetLock?: { bahan: number; labour: number } }) =>
+  ((p?.budgetLock?.bahan ?? s.shares.bahan) + (p?.budgetLock?.labour ?? s.shares.labour)) / 100;
 
 function projectCost(projectId: string, transactions: Transaction[]) {
   return transactions
@@ -269,7 +271,7 @@ export function computePeriodRecap(
     }
     if (p.status === "ONGOING" && p.plan && inPeriod(period, eff(p.plan.handover))) {
       const cost = projectCost(p.id, transactions);
-      const estCost = Math.max(cost, p.totalValue * HPP_EST_PCT(settings));
+      const estCost = Math.max(cost, p.totalValue * HPP_EST_PCT(settings, p));
       plannedHandovers.push({ project: p, due: p.plan.handover, estProfit: p.totalValue - estCost });
     }
   }
