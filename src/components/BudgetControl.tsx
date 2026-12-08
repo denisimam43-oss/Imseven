@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useFinance } from "../store/FinanceContext";
-import { isRealIncome, isRealExpense, priveLimit, isHpp, sharesFor } from "../finance";
+import { isRealIncome, isRealExpense, priveLimit, isHpp, sharesFor, privePctFor, isLegacyProject } from "../finance";
 import { uiAlert } from "../dialog";
 import type { Project } from "../types";
 import {
@@ -118,13 +118,16 @@ export function BudgetControl() {
         p,
         ops: Math.round((p.totalValue * ps.ops) / 100),
         tetap: Math.round((p.totalValue * ps.expense) / 100),
-        prive: Math.round((p.totalValue * privePct) / 100),
+        prive: Math.round((p.totalValue * privePctFor(p, settings)) / 100),
       };
     });
   const kontrakBerjalan = gotong.reduce((a, g) => a + g.p.totalValue, 0);
   const lockOpexKantor = gotong.reduce((a, g) => a + g.ops, 0);
   const lockOpexTetap = gotong.reduce((a, g) => a + g.tetap, 0);
   const lockPrive = gotong.reduce((a, g) => a + g.prive, 0);
+  // Sisa ops (sumbangan ops dikurangi belanja ops) dialihkan untuk menutup biaya tetap
+  const opsSisa = Math.max(0, lockOpexKantor - opexKantorSpent);
+  const tutupTetap = lockOpexTetap + opsSisa;
   void pl;
 
   const budgetCards = [
@@ -142,7 +145,7 @@ export function BudgetControl() {
       limit: lockOpexKantor,
       actual: opexKantorSpent,
       isOver: opexKantorSpent > lockOpexKantor && lockOpexKantor > 0,
-      note: "ATK, listrik, survei, konsumsi",
+      note: opsSisa > 0 ? `Sisa ${formatRupiah(opsSisa)} dialihkan ke biaya tetap` : "ATK, listrik, survei, konsumsi",
       color: "blue",
     },
     {
@@ -164,10 +167,10 @@ export function BudgetControl() {
     {
       title: `Biaya Tetap (Lock ${sh.expense}% kontrak)`,
       target: settings.monthlyExpense,
-      limit: lockOpexTetap,
+      limit: tutupTetap,
       actual: opexTetapSpent,
-      isOver: opexTetapSpent > lockOpexTetap && lockOpexTetap > 0,
-      note: "Gaji, sewa, iklan, cicilan",
+      isOver: opexTetapSpent > tutupTetap && tutupTetap > 0,
+      note: opsSisa > 0 ? `Termasuk sisa ops ${formatRupiah(opsSisa)} · gaji, sewa, iklan, cicilan` : "Gaji, sewa, iklan, cicilan",
       color: "rose",
     },
   ];
@@ -190,11 +193,11 @@ export function BudgetControl() {
         <span>
           Proyek berjalan (gotong royong): <b className="font-mono text-slate-900">{formatRupiah(kontrakBerjalan)}</b> ({gotong.length} proyek)
         </span>
-        {settings.monthlyExpense > 0 && lockOpexTetap < settings.monthlyExpense && (
+        {settings.monthlyExpense > 0 && tutupTetap < settings.monthlyExpense && (
           <span className="text-amber-700 font-semibold">
-            Biaya tetap baru tertutup {Math.round((lockOpexTetap / settings.monthlyExpense) * 100)}% dari target{" "}
-            {formatRupiah(settings.monthlyExpense)}: butuh kontrak berjalan ±
-            {formatRupiah(Math.max(0, Math.round(((settings.monthlyExpense - lockOpexTetap) * 100) / (sh.expense || 1))))} lagi.
+            Biaya tetap baru tertutup {Math.round((tutupTetap / settings.monthlyExpense) * 100)}% dari target{" "}
+            {formatRupiah(settings.monthlyExpense)} (termasuk sisa ops): butuh kontrak berjalan ±
+            {formatRupiah(Math.max(0, Math.round(((settings.monthlyExpense - tutupTetap) * 100) / (sh.expense || 1))))} lagi.
           </span>
         )}
       </div>
@@ -337,7 +340,7 @@ export function BudgetControl() {
             <h4 className="font-bold text-slate-800 text-sm">Gotong royong biaya kantor</h4>
             <p className="text-[11px] text-slate-500">
               Sumbangan tiap proyek berjalan dari nilai kontraknya: ops {sh.ops}%, biaya tetap {sh.expense}%, prive {privePct}%. Proyek keluar dari
-              hitungan setelah serah terima.
+              hitungan setelah serah terima. Proyek yang dibuat sebelum kebijakan Des 2026 tetap memakai porsi lama.
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -410,7 +413,9 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
   };
   if (rows.length === 0) return null;
 
-  const fDelta = num(form.bahan) - sh.bahan + (num(form.labour) - sh.labour) + (num(form.kontingensi) - sh.kontingensi);
+  const editRow = rows.find((r) => r.p.id === editId);
+  const base = sharesFor(editRow ? { createdAt: editRow.p.createdAt } : undefined, sh);
+  const fDelta = num(form.bahan) - base.bahan + (num(form.labour) - base.labour) + (num(form.kontingensi) - base.kontingensi);
 
   return (
     <div className="mt-4 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -450,7 +455,7 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
                           Lock khusus · {r.p.budgetLock.note} · {r.p.budgetLock.by}
                         </div>
                       ) : (
-                        <div className="text-[10px] text-slate-400 mt-0.5">Standar</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{isLegacyProject(r.p) ? "Standar · kebijakan lama" : "Standar"}</div>
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono text-slate-700">{formatRupiah(r.p.totalValue)}</td>
@@ -505,7 +510,7 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
                         <p className="text-[11px] text-slate-600 mt-2">
                           Lock HPP baru:{" "}
                           <b>{formatRupiah(Math.round((r.p.totalValue * (num(form.bahan) + num(form.labour) || 0)) / 100))}</b> · porsi profit proyek
-                          menjadi <b className={sh.profit - fDelta < 0 ? "text-rose-600" : ""}>{Number((sh.profit - (fDelta || 0)).toFixed(2))}%</b>.
+                          menjadi <b className={base.profit - fDelta < 0 ? "text-rose-600" : ""}>{Number((base.profit - (fDelta || 0)).toFixed(2))}%</b>.
                           Berlaku untuk alokasi uang masuk berikutnya; transfer yang sudah tercatat tidak berubah.
                         </p>
                         <div className="flex gap-2 mt-2.5">

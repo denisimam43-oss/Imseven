@@ -291,12 +291,13 @@ export interface FinanceSettings {
   privePct: number; // hak prive per proyek (% nilai kontrak); shares.prive % diambil dari DP, sisanya dari profit setelah serah terima
   priveFullOmset: number; // omset periode minimal agar prive boleh dicairkan penuh
   priveReducedPct: number; // batas pencairan prive (% omset) selama omset di bawah ambang
+  policyV2From?: number; // kebijakan Des 2026 aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai kebijakan lama
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
-  // Kebijakan Des 2026: Rek 2 53 / Rek 3 28 (petty 2, expense 12, prive di muka 4, tak terduga 10) / Rek 4 19.
-  // Margin 23% = profit 19 + prive di muka 4. Prive total 10% kontrak, laba ditahan 13%.
-  shares: { bahan: 40, labour: 13, ops: 2, kontingensi: 10, prive: 4, expense: 12, profit: 19 },
+  // Kebijakan Des 2026 (v2): DP 60% = bahan 43 + labour DP 5 + ops 5 + prive 7.
+  // Pelunasan 40% = labour sisa 5 + biaya tetap 10 + kontingensi 5 + profit 20.
+  shares: { bahan: 43, labour: 10, ops: 5, kontingensi: 5, prive: 7, expense: 10, profit: 20 },
   monthlyExpense: 60000000,
   monthlyOffice: 10000000,
   avgProjectValue: 0,
@@ -308,8 +309,8 @@ export const DEFAULT_SETTINGS: FinanceSettings = {
   requireEvidence: true,
   contingencyCapPct: 7,
   emergencyMonths: 1,
-  dpLabourPct: 15,
-  privePct: 10,
+  dpLabourPct: 50,
+  privePct: 7,
   priveFullOmset: 300000000,
   priveReducedPct: 5,
 };

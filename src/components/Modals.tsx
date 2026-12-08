@@ -21,10 +21,11 @@ import {
   isContingencyCategory,
   isHppCategory,
   isOwnerCategory,
+  isPriveCategory,
 } from "../categories";
 import { contingencyAfter } from "../contingency";
 import { formatRupiah, fromDateInput, toDateInput } from "../utils";
-import { analyzeProject, computeAllocation, isRealIncome, outstandingSupportFor, sharesFor } from "../finance";
+import { analyzeProject, computeAllocation, isHpp, isRealIncome, outstandingSupportFor, policyFill, sharesFor } from "../finance";
 import { useAuth } from "../auth/AuthContext";
 import { uiAlert, uiConfirm } from "../dialog";
 
@@ -338,6 +339,20 @@ function ModalBody({
           )
             return;
           extra = { lossCause };
+        }
+      }
+      if (isPriveCategory(finalCategory) && selectedProjectId) {
+        const proj = activeProjects.find((p) => p.id === selectedProjectId);
+        const pol = proj ? policyFor(proj, settings) : undefined;
+        if (proj && pol?.order === "V2") {
+          const received = transactions.filter((t) => t.projectId === proj.id && isRealIncome(t)).reduce((a, t) => a + t.amount, 0);
+          const fill = policyFill(proj.totalValue, sharesFor(proj, settings.shares), pol, received);
+          const bahanTarget = fill.find((x) => x.key === "BAHAN")?.amount ?? 0;
+          const hppSpent = transactions.filter((t) => t.projectId === proj.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
+          if (hppSpent < bahanTarget)
+            return void uiAlert(
+              `Prive ${proj.name} belum boleh ditarik: bahan proyek baru terbeli ${formatRupiah(hppSpent)} dari ${formatRupiah(bahanTarget)}.\n\nKebijakan Des 2026: prive dari DP baru dicairkan setelah bahan proyek terbeli penuh dengan bukti.`,
+            );
         }
       }
       if (

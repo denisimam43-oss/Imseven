@@ -60,6 +60,8 @@ import {
   summarizeProject,
   buildOpeningTransactions,
   sharesFor,
+  setPolicyV2From,
+  buildBahanSurplusTransfer,
 } from "../finance";
 import { uiAlert } from "../dialog";
 
@@ -346,6 +348,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<FinanceSettings>(() =>
     mergeSettings(firebaseEnabled ? undefined : readJson<Partial<FinanceSettings>>(KEY_SETTINGS, {})),
   );
+  // Proyek yang dibuat sebelum kebijakan Des 2026 diterapkan tetap memakai kebijakan lama
+  setPolicyV2From(settings.policyV2From);
 
   // ---------- Sinkronisasi online ----------
   const projSync = useCollectionSync<Project>({
@@ -668,7 +672,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!can("adjustBudget")) return { ok: false, message: ACTION_DENIED.adjustBudget };
     const project = projects.find((p) => p.id === projectId);
     if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
-    const sh = settings.shares;
+    const sh = sharesFor({ createdAt: project.createdAt }, settings.shares);
     const pct = (n: number) => `${Number(n.toFixed(2))}%`;
     if (lock) {
       const vals = [lock.bahan, lock.labour, lock.kontingensi];
@@ -800,7 +804,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const pol = policyFor({ ...proj, status: "COMPLETED" }, settings);
       if (pol) {
         setTransactions((prev) => {
-          const release = buildPolicyReleaseTransfers(proj, prev, settings.shares, pol, date);
+          const release = [
+            ...buildPolicyReleaseTransfers(proj, prev, settings.shares, pol, date),
+            ...buildBahanSurplusTransfer(proj, prev, settings.shares, pol, date),
+          ];
           return release.length ? [...release, ...prev] : prev;
         });
       }

@@ -138,10 +138,34 @@ function roundSplit(raw: Split, amount: number): Split {
 
 /** Porsi alokasi untuk satu proyek: porsi standar, ditimpa lock budget proyek bila ada.
  *  Selisih bahan + labour + kontingensi diambil dari (atau dikembalikan ke) porsi profit. */
+/** Kebijakan sebelum Des 2026: dipakai proyek yang dibuat sebelum kebijakan baru diterapkan, sampai selesai. */
+export const LEGACY_POLICY = {
+  shares: { bahan: 40, labour: 13, ops: 2, kontingensi: 10, prive: 4, expense: 12, profit: 19 } as AllocationShares,
+  dpLabourPct: 15,
+  privePct: 10,
+};
+
+let POLICY_V2_FROM: number | undefined;
+/** Dipanggil FinanceContext setiap kali pengaturan berubah. */
+export function setPolicyV2From(ts: number | undefined) {
+  POLICY_V2_FROM = ts;
+}
+
+/** Proyek lama: dibuat sebelum kebijakan Des 2026 diterapkan. */
+export function isLegacyProject(project: { createdAt?: number } | undefined, cutoff: number | undefined = POLICY_V2_FROM) {
+  return !!cutoff && !!project?.createdAt && project.createdAt < cutoff;
+}
+
+/** Hak prive per proyek (% kontrak), mengikuti kebijakan yang berlaku untuk proyek itu. */
+export function privePctFor(project: { createdAt?: number } | undefined, settings: { privePct?: number; policyV2From?: number }) {
+  return isLegacyProject(project, settings.policyV2From) ? LEGACY_POLICY.privePct : settings.privePct ?? 10;
+}
+
 export function sharesFor(
-  project: { budgetLock?: { bahan: number; labour: number; kontingensi: number } } | undefined,
-  shares: AllocationShares,
+  project: { createdAt?: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } } | undefined,
+  baseShares: AllocationShares,
 ): AllocationShares {
+  const shares = isLegacyProject(project) ? LEGACY_POLICY.shares : baseShares;
   const l = project?.budgetLock;
   if (!l) return shares;
   const delta = l.bahan - shares.bahan + (l.labour - shares.labour) + (l.kontingensi - shares.kontingensi);
@@ -152,6 +176,7 @@ export interface DpPolicy {
   dpPct: number; // total DP (semua DP) dalam % nilai kontrak
   dpLabourPct: number; // % dari total labour yang dibayar dari DP
   handedOver: boolean; // sudah serah terima -> profit boleh masuk Rek 4
+  order?: "V1" | "V2"; // V2 = kebijakan Des 2026 (biaya tetap & kontingensi dari pelunasan)
 }
 
 export type PolicyKey =
@@ -184,8 +209,22 @@ export function policyBuckets(contract: number, shares: AllocationShares, pol: D
   const labour = f(shares.labour);
   const rek3 = f(shares.ops + shares.kontingensi + shares.prive + shares.expense);
   const profit = f(shares.profit);
-  const dpTotal = (contract * pol.dpPct) / 100;
   const dpLabour = Math.min(labour, (labour * pol.dpLabourPct) / 100);
+  if (pol.order === "V2") {
+    // Diisi berurutan dari uang masuk kumulatif.
+    // DP: bahan -> labour DP -> ops/petty -> prive. Pelunasan: labour sisa -> biaya tetap -> kontingensi -> profit.
+    return [
+      { key: "BAHAN", label: "Bahan", account: "REK2", amount: bahan, stage: "DP" },
+      { key: "DP_LABOUR", label: "Labour DP", account: "REK2", amount: dpLabour, stage: "DP" },
+      { key: "PETTY", label: "Ops / petty cash", account: "REK3", amount: f(shares.ops), stage: "DP" },
+      { key: "PRIVE_DP", label: "Prive", account: "REK3", amount: f(shares.prive), stage: "DP" },
+      { key: "LABOUR_SISA", label: "Labour pelunasan", account: "REK2", amount: labour - dpLabour, stage: "PELUNASAN" },
+      { key: "EXPENSE", label: "Biaya tetap", account: "REK3", amount: f(shares.expense), stage: "PELUNASAN" },
+      { key: "OPEX_SISA", label: "Kontingensi (tak terduga)", account: "REK3", amount: f(shares.kontingensi), stage: "PELUNASAN" },
+      { key: "PROFIT", label: "Profit", account: "REK4", amount: profit, stage: "PELUNASAN" },
+    ];
+  }
+  const dpTotal = (contract * pol.dpPct) / 100;
   let residual = Math.max(0, Math.min(rek3, dpTotal - bahan - dpLabour));
   const take = (x: number) => {
     const v = Math.min(residual, Math.max(0, x));
@@ -642,6 +681,45 @@ export function projectFund(project: Project, transactions: Transaction[]): numb
     }
   }
   return f;
+}
+
+/**
+ * Kebijakan Des 2026: saat serah terima, sisa dana bahan (jatah bahan yang sudah masuk dikurangi belanja bahan)
+ * dipindah dari Rekening HPP ke Rekening Operasional sebagai kolam kontingensi bersama.
+ * Dibatasi dana HPP proyek yang masih ada, supaya uang labour pelunasan tidak ikut terpindah.
+ */
+export function buildBahanSurplusTransfer(
+  project: Project,
+  transactions: Transaction[],
+  baseShares: AllocationShares,
+  pol: DpPolicy,
+  date: number,
+): Transaction[] {
+  if (pol.order !== "V2") return [];
+  const received = transactions.filter((t) => t.projectId === project.id && isRealIncome(t)).reduce((s, t) => s + t.amount, 0);
+  const fill = policyFill(project.totalValue, sharesFor(project, baseShares), pol, received);
+  const bahanIn = fill.find((b) => b.key === "BAHAN")?.filled ?? 0;
+  const spent = transactions.filter((t) => t.projectId === project.id && isMaterialCost(t) && !t.voided).reduce((s, t) => s + t.amount, 0);
+  const fill2 = fill.filter((b) => b.account === "REK2" && b.key !== "BAHAN");
+  const labourHeld = fill2.reduce((s, b) => s + b.filled, 0) -
+    transactions.filter((t) => t.projectId === project.id && isLabourCost(t) && !t.voided).reduce((s, t) => s + t.amount, 0);
+  const fund = projectFund(project, transactions);
+  const amount = Math.round(Math.min(bahanIn - spent, fund - Math.max(0, labourHeld)));
+  if (amount <= 0) return [];
+  return [
+    {
+      id: generateId(),
+      date,
+      createdAt: Date.now(),
+      description: `Sisa bahan ke kolam kontingensi ${REKENING_LABEL.REK2} → ${REKENING_LABEL.REK3} - ${project.name}`,
+      type: "TRANSFER",
+      amount,
+      fromAccount: "REK2",
+      toAccount: "REK3",
+      projectId: project.id,
+      pending: true,
+    },
+  ];
 }
 
 export interface DebtAnalysis {

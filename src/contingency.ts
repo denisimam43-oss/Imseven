@@ -6,7 +6,7 @@
 // Pemakaian di atas jatah memakai dana bersama; di atas plafon perlu persetujuan owner dan
 // dianggap kerugian proyek.
 import { isContingencyCategory } from "./categories";
-import { isRealExpense } from "./finance";
+import { isRealExpense, sharesFor } from "./finance";
 import { FinanceSettings, LossCause, Project, Transaction } from "./types";
 
 /** Peringatan pertama saat jatah terpakai sebesar ini (70%). */
@@ -75,7 +75,7 @@ export function computeProjectContingency(
   transactions: Transaction[],
   settings: FinanceSettings,
 ): ProjectContingency {
-  const { allowance, cap } = contingencyLimits(project.totalValue, settings, project.budgetLock?.kontingensi);
+  const { allowance, cap } = contingencyLimits(project.totalValue, settings, sharesFor(project, settings.shares).kontingensi);
   const byCause = emptyCauses();
   let used = 0;
   let count = 0;
