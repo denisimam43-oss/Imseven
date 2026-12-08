@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor } from "../finance";
+import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor } from "../finance";
 import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
@@ -278,7 +278,7 @@ function Detail({
   const bahanTarget = fill?.find((b) => b.key === "BAHAN")?.amount ?? 0;
   const hppSpent = transactions.filter((t) => t.projectId === project.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
   const releaseOk = hppSpent >= bahanTarget;
-  const prive = fill ? projectPrive(project, transactions, sharesFor(project, settings.shares), settings.privePct ?? 10, fill, !!pol?.handedOver) : undefined;
+  const prive = fill ? projectPrive(project, transactions, sharesFor(project, settings.shares), privePctFor(project, settings), fill, !!pol?.handedOver) : undefined;
   const rek3FromDp = (fill ?? [])
     .filter((b) => b.account === "REK3" && b.stage === "DP")
     .reduce((a, b) => a + b.filled, 0);
@@ -352,12 +352,14 @@ function Detail({
               </p>
               {rek3FromDp > 0 && !releaseOk && (
                 <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                  Petty cash, dana expense, dan prive di muka belum boleh dipakai: bahan proyek ini belum terbeli penuh dengan bukti.
+                  {pol?.order === "V2"
+                    ? "Ops/petty cash dan prive proyek ini belum boleh dipakai: bahan belum terbeli penuh dengan bukti."
+                    : "Petty cash, dana expense, dan prive di muka belum boleh dipakai: bahan proyek ini belum terbeli penuh dengan bukti."}
                 </p>
               )}
               {prive && prive.total > 0 && (
                 <div className="mt-3 pt-2 border-t border-slate-100 space-y-1">
-                  <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Prive proyek ({settings.privePct ?? 10}% kontrak)</p>
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Prive proyek ({privePctFor(project, settings)}% kontrak)</p>
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-600">Dari DP</span>
                     <span className="font-mono">{formatRupiah(prive.dpAvailable)} / {formatRupiah(prive.dpTarget)}</span>

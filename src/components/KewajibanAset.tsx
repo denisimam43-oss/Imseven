@@ -377,8 +377,8 @@ function PolicyCard() {
   });
   const editable = can("editSettings");
   const fields = [
-    ["DP labour (% dari total labour)", "dpLabourPct", 15, 0, 100],
-    ["Prive per proyek (% nilai kontrak)", "privePct", 10, 0, 30],
+    ["Labour dari DP (% dari total labour)", "dpLabourPct", 50, 0, 100],
+    ["Prive per proyek (% nilai kontrak)", "privePct", 7, 0, 30],
     ["Batas pencairan prive saat omset di bawah ambang (% omset)", "priveReducedPct", 5, 0, 30],
     ["Ambang omset per periode untuk prive penuh (Rp)", "priveFullOmset", 300000000, 0, 100000000000],
     ["Pagu petty cash operasional per bulan (Rp)", "monthlyOffice", 10000000, 0, 10000000000],
@@ -388,27 +388,47 @@ function PolicyCard() {
     <section className="bg-white border border-slate-200 rounded-2xl p-5">
       <h3 className="font-bold text-slate-900 text-sm mb-1">Kebijakan alokasi DP dan prive</h3>
       <p className="text-[11px] text-slate-500 mb-3">
-        DP: bahan, DP labour, petty cash, dana expense, prive di muka, lalu dana tak terduga. Pelunasan: labour sisa, sisa dana tak terduga,
-        lalu profit ke Rekening Profit, yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP, sisanya
-        dari profit setelah serah terima. Berlaku untuk proyek skema 60/40 dan 30/30/40.
+        {settings.policyV2From ? (
+          <>
+            Kebijakan Des 2026 aktif sejak {new Date(settings.policyV2From).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}.
+            DP: bahan, labour DP, ops/petty, lalu prive. Pelunasan: labour sisa, biaya tetap, kontingensi, lalu profit ke Rekening Profit
+            (terisi saat serah terima). Sisa bahan saat serah terima masuk kolam kontingensi; prive baru boleh ditarik setelah bahan terbeli
+            penuh. Proyek yang dibuat sebelum tanggal itu tetap memakai kebijakan lama (53/28/19) sampai selesai.
+          </>
+        ) : (
+          <>
+            DP: bahan, DP labour, petty cash, dana expense, prive di muka, lalu dana tak terduga. Pelunasan: labour sisa, sisa dana tak terduga,
+            lalu profit ke Rekening Profit, yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP,
+            sisanya dari profit setelah serah terima.
+          </>
+        )}{" "}
+        Berlaku untuk proyek skema 60/40 dan 30/30/40.
       </p>
       <div className="text-xs text-slate-600 p-3 bg-slate-50 rounded-xl border border-slate-100 mb-3">
         Porsi saat ini: Rekening HPP Proyek {sh.bahan + sh.labour}% · Rekening Operasional {rek3}% (petty {sh.ops}, expense {sh.expense}, prive di muka {sh.prive}, tak
         terduga {sh.kontingensi}) · Rekening Profit {sh.profit}%
-        {!matches && editable && (
+        {(!matches || !settings.policyV2From) && editable && (
           <button
             type="button"
             onClick={async () => {
               if (
                 await uiConfirm(
-                  `Terapkan porsi kebijakan prive 10%?\nRekening HPP Proyek 53% · Rekening Operasional 28% (petty 2, expense 12, prive di muka 4, tak terduga 10) · Rekening Profit 19%.\nBerlaku untuk uang masuk berikutnya di semua proyek. Alokasi yang sudah tercatat tidak berubah.`,
+                  `Terapkan kebijakan Des 2026?\n\nDP 60%: bahan 43 · labour DP 5 · ops 5 · prive 7.\nPelunasan 40%: labour sisa 5 · biaya tetap 10 · kontingensi 5 · profit 20.\n\nBerlaku untuk proyek yang dibuat mulai sekarang. Proyek yang sudah berjalan tetap memakai kebijakan lama sampai selesai.`,
                 )
               )
-                updateSettings({ shares: { ...d }, privePct: 10, priveReducedPct: 5, priveFullOmset: 300000000, monthlyOffice: 10000000 });
+                updateSettings({
+                  shares: { ...d },
+                  dpLabourPct: 50,
+                  privePct: 7,
+                  priveReducedPct: 5,
+                  priveFullOmset: 300000000,
+                  monthlyOffice: 10000000,
+                  policyV2From: settings.policyV2From ?? Date.now(),
+                });
             }}
             className="mt-2 block bg-slate-900 text-white rounded-lg text-xs font-bold px-3 py-1.5"
           >
-            Terapkan kebijakan prive 10% (53/28/19)
+            Terapkan kebijakan Des 2026 (HPP 53 · Ops 27 · Profit 20)
           </button>
         )}
       </div>

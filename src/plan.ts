@@ -9,7 +9,7 @@ import {
   ProjectPlan,
   Transaction,
 } from "./types";
-import { DpPolicy, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve } from "./finance";
+import { DpPolicy, LEGACY_POLICY, isLegacyProject, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve, sharesFor } from "./finance";
 import {
   addWorkdays,
   atNoon,
@@ -54,17 +54,20 @@ export const dpTotalPct = (scheme: PaymentScheme) =>
 
 /** Kebijakan DP fokus HPP hanya untuk proyek yang ditandai saat dibuat (bukan utang project). */
 export function policyFor(
-  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject">,
+  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject"> & { createdAt?: number },
   settings: FinanceSettings,
   scheme: PaymentScheme | undefined = project.paymentScheme,
   forceOn = false,
 ): DpPolicy | undefined {
   if (!forceOn && project.allocPolicy !== "DP_HPP") return undefined;
   if (project.isDebtProject || !scheme) return undefined;
+  const legacy = isLegacyProject(project, settings.policyV2From);
+  const v2 = !!settings.policyV2From && !legacy;
   return {
     dpPct: dpTotalPct(scheme),
-    dpLabourPct: settings.dpLabourPct ?? 15,
+    dpLabourPct: legacy ? LEGACY_POLICY.dpLabourPct : settings.dpLabourPct ?? 15,
     handedOver: project.status === "COMPLETED",
+    order: v2 ? "V2" : "V1",
   };
 }
 
@@ -164,8 +167,8 @@ export function planStatus(project: Project, transactions: Transaction[], today 
 export { isOwnerWithdrawal };
 
 // Estimasi HPP proyek: mengikuti lock budget khusus proyek bila ada, selain itu porsi standar
-const HPP_EST_PCT = (s: FinanceSettings, p?: { budgetLock?: { bahan: number; labour: number } }) =>
-  ((p?.budgetLock?.bahan ?? s.shares.bahan) + (p?.budgetLock?.labour ?? s.shares.labour)) / 100;
+const HPP_EST_PCT = (s: FinanceSettings, p?: { createdAt?: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } }) =>
+  ((p?.budgetLock?.bahan ?? sharesFor(p, s.shares).bahan) + (p?.budgetLock?.labour ?? sharesFor(p, s.shares).labour)) / 100;
 
 function projectCost(projectId: string, transactions: Transaction[]) {
   return transactions
