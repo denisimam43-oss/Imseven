@@ -107,21 +107,24 @@ export function BudgetControl() {
     .filter((t) => isRealExpense(t) && isContingencyCategory(t.expenseCategory) && hppRows.some((r) => r.p.id === t.projectId))
     .reduce((a, t) => a + t.amount, 0);
 
-  // Ops kantor, biaya tetap, dan prive dikunci dari TOTAL NILAI KONTRAK proyek yang deal di periode ini
-  // (tanggal DP pertama, atau tanggal input proyek bila belum ada DP).
-  const dealDate = (pid: string, fallback: number) =>
-    transactions
-      .filter((t) => t.projectId === pid && isRealIncome(t))
-      .reduce((m, t) => Math.min(m, t.date), Number.POSITIVE_INFINITY) || fallback;
-  const periodProjects = activeProjects.filter((p) => {
-    const d = dealDate(p.id, p.createdAt);
-    return isInPeriod(Number.isFinite(d) ? d : p.createdAt);
-  });
-  const kontrakPeriode = periodProjects.reduce((a, p) => a + p.totalValue, 0);
+  // Gotong royong: setiap proyek yang MASIH BERJALAN (belum serah terima) menyumbang dari nilai kontraknya
+  // ops kantor, biaya tetap, dan prive. Jumlahnya dibandingkan dengan target (pagu) per bulan.
   const privePct = settings.privePct ?? 10;
-  const lockPrive = Math.round((kontrakPeriode * privePct) / 100);
-  const lockOpexKantor = Math.round((kontrakPeriode * sh.ops) / 100);
-  const lockOpexTetap = Math.round((kontrakPeriode * sh.expense) / 100);
+  const gotong = activeProjects
+    .filter((p) => p.status !== "COMPLETED")
+    .map((p) => {
+      const ps = sharesFor(p, sh);
+      return {
+        p,
+        ops: Math.round((p.totalValue * ps.ops) / 100),
+        tetap: Math.round((p.totalValue * ps.expense) / 100),
+        prive: Math.round((p.totalValue * privePct) / 100),
+      };
+    });
+  const kontrakBerjalan = gotong.reduce((a, g) => a + g.p.totalValue, 0);
+  const lockOpexKantor = gotong.reduce((a, g) => a + g.ops, 0);
+  const lockOpexTetap = gotong.reduce((a, g) => a + g.tetap, 0);
+  const lockPrive = gotong.reduce((a, g) => a + g.prive, 0);
   void pl;
 
   const budgetCards = [
@@ -135,10 +138,11 @@ export function BudgetControl() {
     },
     {
       title: `Ops Kantor / Petty (Lock ${sh.ops}% kontrak)`,
+      target: settings.monthlyOffice,
       limit: lockOpexKantor,
       actual: opexKantorSpent,
       isOver: opexKantorSpent > lockOpexKantor && lockOpexKantor > 0,
-      note: `Pagu ${formatRupiah(settings.monthlyOffice)}/bln · ATK, listrik, survei`,
+      note: "ATK, listrik, survei, konsumsi",
       color: "blue",
     },
     {
@@ -154,15 +158,16 @@ export function BudgetControl() {
       limit: lockPrive,
       actual: priveSpent,
       isOver: priveSpent > lockPrive && lockPrive > 0,
-      note: `Hak ${privePct}% per proyek; cair sesuai rincian proyek`,
+      note: `Hak ${privePct}% kontrak proyek berjalan`,
       color: "purple",
     },
     {
       title: `Biaya Tetap (Lock ${sh.expense}% kontrak)`,
+      target: settings.monthlyExpense,
       limit: lockOpexTetap,
       actual: opexTetapSpent,
       isOver: opexTetapSpent > lockOpexTetap && lockOpexTetap > 0,
-      note: `Pagu ${formatRupiah(settings.monthlyExpense)}/bln · gaji, sewa, iklan`,
+      note: "Gaji, sewa, iklan, cicilan",
       color: "rose",
     },
   ];
@@ -175,22 +180,20 @@ export function BudgetControl() {
             Harga Lock & Budget Control
           </h3>
           <p className="text-xs text-slate-500 font-medium">
-            Semua lock dihitung dari nilai kontrak proyek. HPP dan tak terduga: per proyek (belum diarsip). Ops kantor, biaya tetap, dan
-            prive: dari total kontrak proyek yang deal di periode ini.
+            Semua lock dihitung dari nilai kontrak per proyek. Ops kantor, biaya tetap, dan prive: gotong royong proyek yang masih
+            berjalan (belum serah terima), dibandingkan dengan target per bulan.
           </p>
         </div>
       </div>
 
       <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-2xl flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-600">
         <span>
-          Total kontrak proyek deal periode ini: <b className="font-mono text-slate-900">{formatRupiah(kontrakPeriode)}</b> ({periodProjects.length} proyek)
+          Proyek berjalan (gotong royong): <b className="font-mono text-slate-900">{formatRupiah(kontrakBerjalan)}</b> ({gotong.length} proyek)
         </span>
-        <span>
-          Total kontrak semua proyek aktif: <b className="font-mono text-slate-900">{formatRupiah(hppRows.reduce((a, r) => a + r.p.totalValue, 0))}</b> ({hppRows.length} proyek)
-        </span>
-        {lockOpexTetap < settings.monthlyExpense && (
+        {settings.monthlyExpense > 0 && lockOpexTetap < settings.monthlyExpense && (
           <span className="text-amber-700 font-semibold">
-            Lock biaya tetap ({formatRupiah(lockOpexTetap)}) masih di bawah pagu bulanan {formatRupiah(settings.monthlyExpense)}: butuh kontrak baru ±
+            Biaya tetap baru tertutup {Math.round((lockOpexTetap / settings.monthlyExpense) * 100)}% dari target{" "}
+            {formatRupiah(settings.monthlyExpense)}: butuh kontrak berjalan ±
             {formatRupiah(Math.max(0, Math.round(((settings.monthlyExpense - lockOpexTetap) * 100) / (sh.expense || 1))))} lagi.
           </span>
         )}
@@ -236,6 +239,14 @@ export function BudgetControl() {
                     {formatRupiah(card.limit)}
                   </span>
                 </div>
+                {"target" in card && card.target ? (
+                  <div className="flex justify-between text-[11px] font-semibold mb-2">
+                    <span className="text-slate-400">Target per bulan:</span>
+                    <span className={cn("font-mono", card.limit >= card.target ? "text-emerald-600" : "text-amber-600")}>
+                      {formatRupiah(card.target)} · {Math.round((card.limit / card.target) * 100)}%
+                    </span>
+                  </div>
+                ) : null}
                 <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
                   <div
                     className={cn(
@@ -319,6 +330,55 @@ export function BudgetControl() {
       </div>
 
       <ProjectBudgetLocks rows={hppRows} />
+
+      {gotong.length > 0 && (
+        <div className="mt-4 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100">
+            <h4 className="font-bold text-slate-800 text-sm">Gotong royong biaya kantor</h4>
+            <p className="text-[11px] text-slate-500">
+              Sumbangan tiap proyek berjalan dari nilai kontraknya: ops {sh.ops}%, biaya tetap {sh.expense}%, prive {privePct}%. Proyek keluar dari
+              hitungan setelah serah terima.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="text-left px-4 py-2 font-bold">Proyek</th>
+                  <th className="text-right px-3 py-2 font-bold">Nilai kontrak</th>
+                  <th className="text-right px-3 py-2 font-bold">Ops kantor</th>
+                  <th className="text-right px-3 py-2 font-bold">Biaya tetap</th>
+                  <th className="text-right px-3 py-2 font-bold">Prive</th>
+                </tr>
+              </thead>
+              <tbody>
+                {gotong.map((g) => (
+                  <tr key={g.p.id} className="border-t border-slate-100">
+                    <td className="px-4 py-2 font-semibold text-slate-800">{g.p.name}</td>
+                    <td className="px-3 py-2 text-right font-mono text-slate-700">{formatRupiah(g.p.totalValue)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{formatRupiah(g.ops)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{formatRupiah(g.tetap)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{formatRupiah(g.prive)}</td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+                  <td className="px-4 py-2 text-slate-900">Total gotong royong</td>
+                  <td className="px-3 py-2 text-right font-mono">{formatRupiah(kontrakBerjalan)}</td>
+                  <td className="px-3 py-2 text-right font-mono">
+                    {formatRupiah(lockOpexKantor)}
+                    <div className="text-[10px] font-semibold text-slate-500">dari target {formatRupiah(settings.monthlyOffice)}</div>
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono">
+                    {formatRupiah(lockOpexTetap)}
+                    <div className="text-[10px] font-semibold text-slate-500">dari target {formatRupiah(settings.monthlyExpense)}</div>
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono">{formatRupiah(lockPrive)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
