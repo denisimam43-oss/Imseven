@@ -57,6 +57,11 @@ export function Dashboard() {
   const [activeTab, setActiveTab] = useState<
     "LIST" | "ALL" | "OVERVIEW" | "RECAP" | "STRATEGY" | "PROJECTS" | "SUPPORTS" | "LIABILITIES" | "EXPENSES" | "AUDIT"
   >("LIST");
+  // Pindah tab dari tombol peringatan/arahan, lalu gulir ke isi tab agar perubahan terlihat
+  const goToTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    setTimeout(() => document.getElementById("isi-tab")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
 
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvModalType, setCsvModalType] = useState<ReportExportType>("ALL_COMPREHENSIVE");
@@ -281,7 +286,7 @@ export function Dashboard() {
             <b>{pendingApprovals.length}</b> pengeluaran menunggu persetujuan Owner. Tutup buku diblokir sampai selesai.
           </span>
           <button
-            onClick={() => setActiveTab("AUDIT")}
+            onClick={() => goToTab("AUDIT")}
             className="px-3 py-1.5 bg-amber-500 text-white font-bold uppercase tracking-wider rounded-xl self-start sm:self-auto shrink-0"
           >
             Buka Persetujuan
@@ -321,7 +326,7 @@ export function Dashboard() {
             </div>
           </div>
           <button
-            onClick={() => setActiveTab("SUPPORTS")}
+            onClick={() => goToTab("SUPPORTS")}
             className="px-4 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors shadow-sm self-start sm:self-auto shrink-0"
           >
             Lihat & Lunaskan Talangan
@@ -331,11 +336,11 @@ export function Dashboard() {
 
       <ArahanPanel
         onPayment={(id) => openModal("NEW_PAYMENT", id)}
-        onRecap={() => setActiveTab("RECAP")}
+        onRecap={() => goToTab("RECAP")}
       />
 
       {/* Menu tab: setiap menu dalam kolom sendiri */}
-      <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mb-6">
+      <nav id="isi-tab" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mb-6 scroll-mt-4">
         {([
           { id: "LIST", label: "Daftar Klien", Icon: Users, dot: false },
           { id: "ALL", label: "Semua Tampilan", Icon: Layers, dot: false },
