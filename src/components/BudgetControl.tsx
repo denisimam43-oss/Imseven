@@ -15,7 +15,7 @@ import { formatRupiah, cn } from "../utils";
 import { ShieldCheck, AlertTriangle, SlidersHorizontal, RotateCcw } from "lucide-react";
 
 export function BudgetControl() {
-  const { filteredTransactions, transactions, activeProjects, settings } = useFinance();
+  const { filteredTransactions, transactions, activeProjects, settings, isInPeriod } = useFinance();
   const sh = settings.shares;
 
   // --- Calculations for Budget Locks ---
@@ -103,9 +103,26 @@ export function BudgetControl() {
   const lockHPP = hppRows.reduce((a, r) => a + r.lock, 0);
   const hppSpentProjects = hppRows.reduce((a, r) => a + r.spent, 0);
   const lockKontingensi = hppRows.reduce((a, r) => a + Math.round((r.p.totalValue * r.ps.kontingensi) / 100), 0);
-  const lockPrive = pl.limit;
-  const lockOpexKantor = settings.monthlyOffice; // pagu per bulan
-  const lockOpexTetap = settings.monthlyExpense > 0 ? settings.monthlyExpense : (omset * sh.expense) / 100; // pagu per bulan
+  const kontingensiSpentProjects = transactions
+    .filter((t) => isRealExpense(t) && isContingencyCategory(t.expenseCategory) && hppRows.some((r) => r.p.id === t.projectId))
+    .reduce((a, t) => a + t.amount, 0);
+
+  // Ops kantor, biaya tetap, dan prive dikunci dari TOTAL NILAI KONTRAK proyek yang deal di periode ini
+  // (tanggal DP pertama, atau tanggal input proyek bila belum ada DP).
+  const dealDate = (pid: string, fallback: number) =>
+    transactions
+      .filter((t) => t.projectId === pid && isRealIncome(t))
+      .reduce((m, t) => Math.min(m, t.date), Number.POSITIVE_INFINITY) || fallback;
+  const periodProjects = activeProjects.filter((p) => {
+    const d = dealDate(p.id, p.createdAt);
+    return isInPeriod(Number.isFinite(d) ? d : p.createdAt);
+  });
+  const kontrakPeriode = periodProjects.reduce((a, p) => a + p.totalValue, 0);
+  const privePct = settings.privePct ?? 10;
+  const lockPrive = Math.round((kontrakPeriode * privePct) / 100);
+  const lockOpexKantor = Math.round((kontrakPeriode * sh.ops) / 100);
+  const lockOpexTetap = Math.round((kontrakPeriode * sh.expense) / 100);
+  void pl;
 
   const budgetCards = [
     {
@@ -117,35 +134,35 @@ export function BudgetControl() {
       color: "amber",
     },
     {
-      title: `Ops Kantor / Petty (pagu per bulan · alokasi ${sh.ops}%)`,
+      title: `Ops Kantor / Petty (Lock ${sh.ops}% kontrak)`,
       limit: lockOpexKantor,
       actual: opexKantorSpent,
       isOver: opexKantorSpent > lockOpexKantor && lockOpexKantor > 0,
-      note: "ATK, listrik, survei, konsumsi",
+      note: `Pagu ${formatRupiah(settings.monthlyOffice)}/bln · ATK, listrik, survei`,
       color: "blue",
     },
     {
       title: `Tak Terduga (Lock ${sh.kontingensi}% kontrak)`,
       limit: lockKontingensi,
-      actual: kontingensiSpent,
-      isOver: kontingensiSpent > lockKontingensi && lockKontingensi > 0,
+      actual: kontingensiSpentProjects,
+      isOver: kontingensiSpentProjects > lockKontingensi && lockKontingensi > 0,
       note: "Kontingensi proyek, perbaikan workshop, revisi",
       color: "indigo",
     },
     {
-      title: `Prive (batas ${pl.pct}% omset)`,
+      title: `Prive (Lock ${privePct}% kontrak)`,
       limit: lockPrive,
       actual: priveSpent,
       isOver: priveSpent > lockPrive && lockPrive > 0,
-      note: pl.full ? `Hak ${settings.privePct ?? 10}% per proyek, cair penuh` : `Omset di bawah ${formatRupiah(settings.priveFullOmset ?? 300000000)}: sisa hak ditunda`,
+      note: `Hak ${privePct}% per proyek; cair sesuai rincian proyek`,
       color: "purple",
     },
     {
-      title: `Biaya Tetap (pagu per bulan · alokasi ${sh.expense}%)`,
+      title: `Biaya Tetap (Lock ${sh.expense}% kontrak)`,
       limit: lockOpexTetap,
       actual: opexTetapSpent,
       isOver: opexTetapSpent > lockOpexTetap && lockOpexTetap > 0,
-      note: "Gaji, sewa, iklan, cicilan",
+      note: `Pagu ${formatRupiah(settings.monthlyExpense)}/bln · gaji, sewa, iklan`,
       color: "rose",
     },
   ];
@@ -158,9 +175,25 @@ export function BudgetControl() {
             Harga Lock & Budget Control
           </h3>
           <p className="text-xs text-slate-500 font-medium">
-            Firewall alokasi anggaran ketat sesuai SOP Seven Interior untuk mencegah pembengkakan biaya.
+            Semua lock dihitung dari nilai kontrak proyek. HPP dan tak terduga: per proyek (belum diarsip). Ops kantor, biaya tetap, dan
+            prive: dari total kontrak proyek yang deal di periode ini.
           </p>
         </div>
+      </div>
+
+      <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-2xl flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-600">
+        <span>
+          Total kontrak proyek deal periode ini: <b className="font-mono text-slate-900">{formatRupiah(kontrakPeriode)}</b> ({periodProjects.length} proyek)
+        </span>
+        <span>
+          Total kontrak semua proyek aktif: <b className="font-mono text-slate-900">{formatRupiah(hppRows.reduce((a, r) => a + r.p.totalValue, 0))}</b> ({hppRows.length} proyek)
+        </span>
+        {lockOpexTetap < settings.monthlyExpense && (
+          <span className="text-amber-700 font-semibold">
+            Lock biaya tetap ({formatRupiah(lockOpexTetap)}) masih di bawah pagu bulanan {formatRupiah(settings.monthlyExpense)}: butuh kontrak baru ±
+            {formatRupiah(Math.max(0, Math.round(((settings.monthlyExpense - lockOpexTetap) * 100) / (sh.expense || 1))))} lagi.
+          </span>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
