@@ -13,6 +13,9 @@ export interface Project {
   completedAt?: number; // tanggal serah terima
   clientNotes?: string;
   archived?: boolean; // proyek diarsipkan (tidak dihapus agar jejak keuangan tetap ada)
+  // Lock budget khusus proyek ini (% dari nilai kontrak). Diatur Owner / Finance.
+  // Selisih terhadap porsi standar diambil dari / dikembalikan ke porsi profit proyek.
+  budgetLock?: ProjectBudgetLock;
 
   // ---- Utang Project ----
   // Proyek yang DP-nya sudah terpakai (untuk keperluan lain), sehingga bahan &
@@ -250,6 +253,15 @@ export type FilterPeriod = "THIS_CUTOFF" | "LAST_CUTOFF" | "7_DAYS" | "THIS_MONT
 // ---------- Pengaturan keuangan (bisa diubah di aplikasi) ----------
 
 /** Porsi alokasi setiap uang masuk, dalam persen (total 100). */
+export interface ProjectBudgetLock {
+  bahan: number; // % nilai kontrak
+  labour: number; // % nilai kontrak
+  kontingensi: number; // % nilai kontrak
+  note: string; // alasan
+  by: string;
+  at: number;
+}
+
 export interface AllocationShares {
   bahan: number; // HPP bahan            -> Rek 2
   labour: number; // HPP labour/tukang   -> Rek 2
@@ -333,7 +345,8 @@ export type AuditAction =
   | "TX_REJECT"
   | "LEGACY_UPLOAD"
   | "LIABILITY"
-  | "ASSET";
+  | "ASSET"
+  | "BUDGET_LOCK";
 
 /** Satu baris jejak perubahan: siapa, kapan, apa, nilai sebelum dan sesudah. */
 export interface AuditEntry {

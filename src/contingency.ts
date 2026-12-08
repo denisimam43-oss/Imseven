@@ -33,8 +33,8 @@ export const isContingencyCost = (t: Transaction) =>
 export const isUnlinkedContingency = (t: Transaction) =>
   isRealExpense(t) && !t.projectId && isContingencyCategory(t.expenseCategory);
 
-export function contingencyLimits(contract: number, settings: FinanceSettings) {
-  const allowance = Math.round((contract * settings.shares.kontingensi) / 100);
+export function contingencyLimits(contract: number, settings: FinanceSettings, lockPct?: number) {
+  const allowance = Math.round((contract * (lockPct ?? settings.shares.kontingensi)) / 100);
   const cap = Math.round((contract * (settings.contingencyCapPct ?? 7)) / 100);
   return { allowance, cap: Math.max(cap, allowance) };
 }
@@ -75,7 +75,7 @@ export function computeProjectContingency(
   transactions: Transaction[],
   settings: FinanceSettings,
 ): ProjectContingency {
-  const { allowance, cap } = contingencyLimits(project.totalValue, settings);
+  const { allowance, cap } = contingencyLimits(project.totalValue, settings, project.budgetLock?.kontingensi);
   const byCause = emptyCauses();
   let used = 0;
   let count = 0;

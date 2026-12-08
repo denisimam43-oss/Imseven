@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { useFinance } from "../store/FinanceContext";
-import { isRealIncome, isRealExpense, priveLimit } from "../finance";
+import { isRealIncome, isRealExpense, priveLimit, isHpp, sharesFor } from "../finance";
+import { uiAlert } from "../dialog";
+import type { Project } from "../types";
 import {
   isContingencyCategory,
   isFixedOpexCategory,
@@ -10,10 +12,10 @@ import {
   isReserveCategory,
 } from "../categories";
 import { formatRupiah, cn } from "../utils";
-import { ShieldCheck, AlertTriangle } from "lucide-react";
+import { ShieldCheck, AlertTriangle, SlidersHorizontal, RotateCcw } from "lucide-react";
 
 export function BudgetControl() {
-  const { filteredTransactions, settings } = useFinance();
+  const { filteredTransactions, transactions, activeProjects, settings } = useFinance();
   const sh = settings.shares;
 
   // --- Calculations for Budget Locks ---
@@ -90,31 +92,40 @@ export function BudgetControl() {
     priveReducedPct: settings.priveReducedPct ?? 5,
     priveFullOmset: settings.priveFullOmset ?? 300000000,
   });
-  const lockHPP = (omset * (sh.bahan + sh.labour)) / 100;
-  const lockKontingensi = (omset * sh.kontingensi) / 100;
+  // HPP dikunci per proyek dari NILAI KONTRAK (bukan dari DP yang sudah masuk).
+  // Proyek dengan lock khusus memakai porsinya sendiri.
+  const hppRows = activeProjects.map((p) => {
+    const ps = sharesFor(p, sh);
+    const lock = Math.round((p.totalValue * (ps.bahan + ps.labour)) / 100);
+    const spent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
+    return { p, ps, lock, spent };
+  });
+  const lockHPP = hppRows.reduce((a, r) => a + r.lock, 0);
+  const hppSpentProjects = hppRows.reduce((a, r) => a + r.spent, 0);
+  const lockKontingensi = hppRows.reduce((a, r) => a + Math.round((r.p.totalValue * r.ps.kontingensi) / 100), 0);
   const lockPrive = pl.limit;
   const lockOpexKantor = settings.monthlyOffice; // pagu per bulan
-  const lockOpexTetap = (omset * sh.expense) / 100;
+  const lockOpexTetap = settings.monthlyExpense > 0 ? settings.monthlyExpense : (omset * sh.expense) / 100; // pagu per bulan
 
   const budgetCards = [
     {
-      title: `HPP (Lock ${sh.bahan + sh.labour}%)`,
+      title: `HPP proyek (Lock ${sh.bahan + sh.labour}% kontrak)`,
       limit: lockHPP,
-      actual: hppSpent,
-      isOver: hppSpent > lockHPP && lockHPP > 0,
-      note: "Bahan Baku & Upah Tukang (dari DP)",
+      actual: hppSpentProjects,
+      isOver: hppSpentProjects > lockHPP && lockHPP > 0,
+      note: "Bahan + tukang, dari nilai kontrak",
       color: "amber",
     },
     {
-      title: `Ops Kantor (${sh.ops}%, pagu ${formatRupiah(settings.monthlyOffice)})`,
+      title: `Ops Kantor / Petty (pagu per bulan · alokasi ${sh.ops}%)`,
       limit: lockOpexKantor,
       actual: opexKantorSpent,
       isOver: opexKantorSpent > lockOpexKantor && lockOpexKantor > 0,
-      note: "ATK, Listrik, Survey, dll (dari DP)",
+      note: "ATK, listrik, survei, konsumsi",
       color: "blue",
     },
     {
-      title: `Tak Terduga (Lock ${sh.kontingensi}%)`,
+      title: `Tak Terduga (Lock ${sh.kontingensi}% kontrak)`,
       limit: lockKontingensi,
       actual: kontingensiSpent,
       isOver: kontingensiSpent > lockKontingensi && lockKontingensi > 0,
@@ -130,11 +141,11 @@ export function BudgetControl() {
       color: "purple",
     },
     {
-      title: `Biaya Tetap Expense (Lock ${sh.expense}%)`,
+      title: `Biaya Tetap (pagu per bulan · alokasi ${sh.expense}%)`,
       limit: lockOpexTetap,
       actual: opexTetapSpent,
       isOver: opexTetapSpent > lockOpexTetap && lockOpexTetap > 0,
-      note: "Sewa Kantor & Salary Staff (dari DP)",
+      note: "Gaji, sewa, iklan, cicilan",
       color: "rose",
     },
   ];
@@ -272,6 +283,159 @@ export function BudgetControl() {
             </div>
           </div>
         </div>
+      </div>
+
+      <ProjectBudgetLocks rows={hppRows} />
+    </div>
+  );
+}
+
+type HppRow = { p: Project; ps: { bahan: number; labour: number; kontingensi: number }; lock: number; spent: number };
+
+/** Lock budget per proyek. Owner & Finance bisa menyesuaikan porsi bahan, labour, dan tak terduga per proyek. */
+function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
+  const { settings, can, setProjectBudgetLock } = useFinance();
+  const sh = settings.shares;
+  const editable = can("adjustBudget");
+  const [editId, setEditId] = useState<string | null>(null);
+  const [form, setForm] = useState({ bahan: "", labour: "", kontingensi: "", note: "" });
+
+  const open = (r: HppRow) => {
+    setEditId(r.p.id);
+    setForm({ bahan: String(r.ps.bahan), labour: String(r.ps.labour), kontingensi: String(r.ps.kontingensi), note: r.p.budgetLock?.note ?? "" });
+  };
+  const num = (v: string) => Number(String(v).replace(",", "."));
+  const save = async (r: HppRow) => {
+    const res = setProjectBudgetLock(r.p.id, { bahan: num(form.bahan), labour: num(form.labour), kontingensi: num(form.kontingensi), note: form.note });
+    if (!res.ok) return void uiAlert(res.message);
+    setEditId(null);
+  };
+  const reset = (r: HppRow) => {
+    const res = setProjectBudgetLock(r.p.id, null);
+    if (!res.ok) return void uiAlert(res.message);
+    setEditId(null);
+  };
+  if (rows.length === 0) return null;
+
+  const fDelta = num(form.bahan) - sh.bahan + (num(form.labour) - sh.labour) + (num(form.kontingensi) - sh.kontingensi);
+
+  return (
+    <div className="mt-4 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        <div>
+          <h4 className="font-bold text-slate-800 text-sm">Lock budget per proyek</h4>
+          <p className="text-[11px] text-slate-500">
+            Standar: bahan {sh.bahan}% + labour {sh.labour}% = HPP {sh.bahan + sh.labour}% dari nilai kontrak, tak terduga {sh.kontingensi}%.
+            {editable ? " Ubah bila proyek tidak bisa memakai porsi standar; selisihnya diambil dari porsi profit proyek." : " Penyesuaian dilakukan Owner atau Kepala Finance."}
+          </p>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px]">
+            <tr>
+              <th className="text-left px-4 py-2 font-bold">Proyek</th>
+              <th className="text-right px-3 py-2 font-bold">Nilai kontrak</th>
+              <th className="text-right px-3 py-2 font-bold">Lock HPP</th>
+              <th className="text-right px-3 py-2 font-bold">Terpakai</th>
+              <th className="text-right px-3 py-2 font-bold">Sisa</th>
+              {editable && <th className="px-3 py-2" />}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const pctLock = r.ps.bahan + r.ps.labour;
+              const over = r.spent > r.lock && r.lock > 0;
+              const editing = editId === r.p.id;
+              return (
+                <React.Fragment key={r.p.id}>
+                  <tr className="border-t border-slate-100 align-top">
+                    <td className="px-4 py-2.5">
+                      <div className="font-semibold text-slate-800">{r.p.name}</div>
+                      {r.p.budgetLock ? (
+                        <div className="text-[10px] text-indigo-700 font-semibold mt-0.5">
+                          Lock khusus · {r.p.budgetLock.note} · {r.p.budgetLock.by}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-slate-400 mt-0.5">Standar</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-700">{formatRupiah(r.p.totalValue)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-800">
+                      {formatRupiah(r.lock)}
+                      <div className="text-[10px] text-slate-400">
+                        {Number(pctLock.toFixed(2))}% (bahan {r.ps.bahan}, labour {r.ps.labour})
+                      </div>
+                    </td>
+                    <td className={cn("px-3 py-2.5 text-right font-mono", over ? "text-rose-600 font-bold" : "text-slate-700")}>
+                      {formatRupiah(r.spent)}
+                    </td>
+                    <td className={cn("px-3 py-2.5 text-right font-mono", over ? "text-rose-600 font-bold" : "text-emerald-700")}>
+                      {over ? `lebih ${formatRupiah(r.spent - r.lock)}` : formatRupiah(r.lock - r.spent)}
+                    </td>
+                    {editable && (
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => (editing ? setEditId(null) : open(r))}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <SlidersHorizontal size={12} /> {editing ? "Tutup" : "Atur"}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                  {editing && (
+                    <tr className="bg-indigo-50/50 border-t border-indigo-100">
+                      <td colSpan={editable ? 6 : 5} className="px-4 py-3">
+                        <div className="grid grid-cols-3 gap-2 max-w-md">
+                          {(["bahan", "labour", "kontingensi"] as const).map((k) => (
+                            <label key={k} className="text-[11px] font-semibold text-slate-600">
+                              {k === "kontingensi" ? "Tak terduga" : k === "bahan" ? "Bahan" : "Labour"} (%)
+                              <input
+                                inputMode="decimal"
+                                value={form[k]}
+                                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                                className="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-lg font-mono text-xs bg-white"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <label className="block mt-2 text-[11px] font-semibold text-slate-600 max-w-md">
+                          Alasan (wajib)
+                          <input
+                            value={form.note}
+                            onChange={(e) => setForm({ ...form, note: e.target.value })}
+                            placeholder="mis. material impor, harga bahan naik"
+                            className="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                          />
+                        </label>
+                        <p className="text-[11px] text-slate-600 mt-2">
+                          Lock HPP baru:{" "}
+                          <b>{formatRupiah(Math.round((r.p.totalValue * (num(form.bahan) + num(form.labour) || 0)) / 100))}</b> · porsi profit proyek
+                          menjadi <b className={sh.profit - fDelta < 0 ? "text-rose-600" : ""}>{Number((sh.profit - (fDelta || 0)).toFixed(2))}%</b>.
+                          Berlaku untuk alokasi uang masuk berikutnya; transfer yang sudah tercatat tidak berubah.
+                        </p>
+                        <div className="flex gap-2 mt-2.5">
+                          <button onClick={() => save(r)} className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider">
+                            Simpan lock
+                          </button>
+                          {r.p.budgetLock && (
+                            <button
+                              onClick={() => reset(r)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                            >
+                              <RotateCcw size={12} /> Kembali ke standar
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -32,7 +32,8 @@ service cloud.firestore {
     match /projects/{id} {
       allow read: if hasRole();
       allow create: if hasRole();
-      allow update: if isOwnerOrFinance() || (hasRole() && keeps('archived'));
+      // Akuntan boleh mengubah proyek, kecuali arsip dan lock budget (khusus Owner / Finance)
+      allow update: if isOwnerOrFinance() || (hasRole() && keeps('archived') && keeps('budgetLock'));
       allow delete: if isOwner();
     }
 

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { policyFill, projectPrive, summarizeProject, isHpp } from "../finance";
+import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor } from "../finance";
 import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
@@ -274,11 +274,11 @@ function Detail({
   const { transactions, supports, archiveProject, can, settings } = useFinance();
   const s = summarizeProject(project, transactions);
   const pol = policyFor(project, settings);
-  const fill = pol ? policyFill(project.totalValue, settings.shares, pol, s.received) : undefined;
+  const fill = pol ? policyFill(project.totalValue, sharesFor(project, settings.shares), pol, s.received) : undefined;
   const bahanTarget = fill?.find((b) => b.key === "BAHAN")?.amount ?? 0;
   const hppSpent = transactions.filter((t) => t.projectId === project.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
   const releaseOk = hppSpent >= bahanTarget;
-  const prive = fill ? projectPrive(project, transactions, settings.shares, settings.privePct ?? 10, fill, !!pol?.handedOver) : undefined;
+  const prive = fill ? projectPrive(project, transactions, sharesFor(project, settings.shares), settings.privePct ?? 10, fill, !!pol?.handedOver) : undefined;
   const rek3FromDp = (fill ?? [])
     .filter((b) => b.account === "REK3" && b.stage === "DP")
     .reduce((a, b) => a + b.filled, 0);

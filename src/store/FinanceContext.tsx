@@ -59,6 +59,7 @@ import {
   outstandingSupportFor,
   summarizeProject,
   buildOpeningTransactions,
+  sharesFor,
 } from "../finance";
 import { uiAlert } from "../dialog";
 
@@ -178,6 +179,10 @@ interface FinanceState {
       Pick<Project, "name" | "totalValue" | "clientNotes" | "estMaterial" | "estLabour" | "expectedSettlementAt">
     >,
   ) => void;
+  setProjectBudgetLock: (
+    projectId: string,
+    lock: { bahan: number; labour: number; kontingensi: number; note: string } | null,
+  ) => { ok: boolean; message: string };
   setDebtStatus: (projectId: string, isDebt: boolean, remainingFund?: number) => void;
   fundFromRecovery: (projectId: string, amount: number) => void;
   receivePayment: (input: PaymentInput) => void;
@@ -537,7 +542,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const alreadyReceived = existing
       .filter((t) => t.projectId === project.id && isRealIncome(t))
       .reduce((sum, t) => sum + t.amount, 0);
-    const split = computeAllocation(input.amount, settings.shares, {
+    const split = computeAllocation(input.amount, sharesFor(project, settings.shares), {
       contract: project.totalValue,
       alreadyReceived,
       debtNeed,
@@ -657,6 +662,46 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         return next;
       }),
     );
+  };
+
+  const setProjectBudgetLock: FinanceState["setProjectBudgetLock"] = (projectId, lock) => {
+    if (!can("adjustBudget")) return { ok: false, message: ACTION_DENIED.adjustBudget };
+    const project = projects.find((p) => p.id === projectId);
+    if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
+    const sh = settings.shares;
+    const pct = (n: number) => `${Number(n.toFixed(2))}%`;
+    if (lock) {
+      const vals = [lock.bahan, lock.labour, lock.kontingensi];
+      if (vals.some((v) => !Number.isFinite(v) || v < 0 || v > 100))
+        return { ok: false, message: "Persentase harus angka antara 0 dan 100." };
+      const delta = lock.bahan - sh.bahan + (lock.labour - sh.labour) + (lock.kontingensi - sh.kontingensi);
+      if (delta > sh.profit)
+        return {
+          ok: false,
+          message: `Kenaikan lock (${pct(delta)}) melebihi porsi profit proyek (${pct(sh.profit)}). Turunkan salah satu porsi.`,
+        };
+      if (lock.note.trim().length < 5) return { ok: false, message: "Alasan wajib diisi (minimal 5 karakter)." };
+    }
+    const before = project.budgetLock
+      ? { bahan: project.budgetLock.bahan, labour: project.budgetLock.labour, kontingensi: project.budgetLock.kontingensi }
+      : { bahan: sh.bahan, labour: sh.labour, kontingensi: sh.kontingensi };
+    logAudit(
+      "BUDGET_LOCK",
+      lock
+        ? `Lock budget ${project.name}: bahan ${pct(lock.bahan)}, labour ${pct(lock.labour)}, tak terduga ${pct(lock.kontingensi)} · ${lock.note.trim()}`
+        : `Lock budget ${project.name} dikembalikan ke standar`,
+      { target: projectId, before, after: lock ? { bahan: lock.bahan, labour: lock.labour, kontingensi: lock.kontingensi } : before },
+    );
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id !== projectId) return p;
+        const { budgetLock: _old, ...rest } = p;
+        return lock
+          ? { ...rest, budgetLock: { bahan: lock.bahan, labour: lock.labour, kontingensi: lock.kontingensi, note: lock.note.trim(), by: actor.name, at: Date.now() } }
+          : rest;
+      }),
+    );
+    return { ok: true, message: lock ? "Lock budget proyek disimpan." : "Lock budget dikembalikan ke standar." };
   };
 
   const setProjectPlan: FinanceState["setProjectPlan"] = (projectId, input) => {
@@ -1488,6 +1533,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         fundFromRecovery,
         addProject,
         updateProject,
+        setProjectBudgetLock,
         setProjectPlan,
         pendingTransfers,
         confirmTransfers,

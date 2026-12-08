@@ -24,7 +24,7 @@ import {
 } from "../categories";
 import { contingencyAfter } from "../contingency";
 import { formatRupiah, fromDateInput, toDateInput } from "../utils";
-import { analyzeProject, computeAllocation, isRealIncome, outstandingSupportFor } from "../finance";
+import { analyzeProject, computeAllocation, isRealIncome, outstandingSupportFor, sharesFor } from "../finance";
 import { useAuth } from "../auth/AuthContext";
 import { uiAlert, uiConfirm } from "../dialog";
 
@@ -677,7 +677,7 @@ function ModalBody({
                   )}
                   <AllocationPreview
                     amount={payNum}
-                    split={computeAllocation(payNum, shares, {
+                    split={computeAllocation(payNum, sharesFor(payProject, shares), {
                       contract: payProject.totalValue,
                       alreadyReceived,
                       debtNeed: payAnalysis?.need,
