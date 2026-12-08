@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useFinance } from "../store/FinanceContext";
-import { isRealIncome, isRealExpense, priveLimit, isHpp, sharesFor, privePctFor, isLegacyProject } from "../finance";
+import { isRealIncome, isRealExpense, isHpp, sharesFor, privePctFor, isLegacyProject } from "../finance";
 import { uiAlert } from "../dialog";
 import type { Project } from "../types";
 import {
@@ -87,11 +87,6 @@ export function BudgetControl() {
   const targetMargin = sh.profit + sh.prive;
 
   // Locks limits (mengikuti pengaturan porsi)
-  const pl = priveLimit(omset, {
-    privePct: settings.privePct ?? 10,
-    priveReducedPct: settings.priveReducedPct ?? 5,
-    priveFullOmset: settings.priveFullOmset ?? 300000000,
-  });
   // HPP dikunci per proyek dari NILAI KONTRAK (bukan dari DP yang sudah masuk).
   // Proyek dengan lock khusus memakai porsinya sendiri.
   const hppRows = activeProjects.map((p) => {
@@ -128,7 +123,6 @@ export function BudgetControl() {
   // Sisa ops (sumbangan ops dikurangi belanja ops) dialihkan untuk menutup biaya tetap
   const opsSisa = Math.max(0, lockOpexKantor - opexKantorSpent);
   const tutupTetap = lockOpexTetap + opsSisa;
-  void pl;
 
   const budgetCards = [
     {

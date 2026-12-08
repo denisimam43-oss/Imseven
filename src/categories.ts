@@ -58,7 +58,7 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   },
   {
     value: "Opex - Prive (Kunci Opex 1-2%)",
-    label: "Prive Owner (10% per proyek, perlu persetujuan)",
+    label: "Prive Owner (7% per proyek, perlu persetujuan)",
     group: "Biaya Operasional (Rekening Operasional)",
     kind: "PRIVE",
   },
