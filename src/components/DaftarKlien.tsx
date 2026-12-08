@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor } from "../finance";
+import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor, isLegacyProject } from "../finance";
 import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
 import type { Project } from "../types";
-import { uiConfirm } from "../dialog";
+import { uiAlert, uiConfirm } from "../dialog";
 
 type Filter = "AKTIF" | "ONGOING" | "COMPLETED" | "ARCHIVED";
 
@@ -271,8 +271,9 @@ function Detail({
   onChanged: (msg: string) => void;
   onRequestDelete: (id: string) => void;
 }) {
-  const { transactions, supports, archiveProject, can, settings } = useFinance();
+  const { transactions, supports, archiveProject, can, settings, migrateProjectPolicy } = useFinance();
   const s = summarizeProject(project, transactions);
+  const legacy = isLegacyProject(project, settings.policyV2From);
   const pol = policyFor(project, settings);
   const fill = pol ? policyFill(project.totalValue, sharesFor(project, settings.shares), pol, s.received) : undefined;
   const bahanTarget = fill?.find((b) => b.key === "BAHAN")?.amount ?? 0;
@@ -334,7 +335,33 @@ function Detail({
           )}
           {fill && (
             <div className="p-3 border border-slate-200 rounded-xl text-xs">
-              <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Alokasi DP dan pelunasan</p>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                  Alokasi DP dan pelunasan{" "}
+                  <span className="normal-case tracking-normal font-semibold text-slate-400">
+                    · {legacy ? "kebijakan lama" : settings.policyV2From ? "kebijakan Des 2026" : "kebijakan berlaku"}
+                  </span>
+                </p>
+                {legacy && can("adjustBudget") && project.status !== "COMPLETED" && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const sh = settings.shares;
+                      if (
+                        !(await uiConfirm(
+                          `Pindahkan ${project.name} ke kebijakan Des 2026?\n\nPorsi menjadi bahan ${sh.bahan}, labour ${sh.labour}, ops ${sh.ops}, prive ${sh.prive}, biaya tetap ${sh.expense}, kontingensi ${sh.kontingensi}, profit ${sh.profit}. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
+                        ))
+                      )
+                        return;
+                      const res = migrateProjectPolicy(project.id);
+                      await uiAlert(res.message);
+                    }}
+                    className="shrink-0 px-2.5 py-1 border border-indigo-200 bg-indigo-50 rounded-lg text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    Pindah ke kebijakan Des 2026
+                  </button>
+                )}
+              </div>
               <div className="space-y-1">
                 {fill.map((b) => (
                   <div key={b.key} className="flex justify-between gap-3">

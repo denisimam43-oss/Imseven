@@ -54,7 +54,7 @@ export const dpTotalPct = (scheme: PaymentScheme) =>
 
 /** Kebijakan DP fokus HPP hanya untuk proyek yang ditandai saat dibuat (bukan utang project). */
 export function policyFor(
-  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject"> & { createdAt?: number },
+  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject"> & { createdAt?: number; budgetLock?: object },
   settings: FinanceSettings,
   scheme: PaymentScheme | undefined = project.paymentScheme,
   forceOn = false,
