@@ -9,7 +9,7 @@ import {
   ProjectPlan,
   Transaction,
 } from "./types";
-import { DpPolicy, LEGACY_POLICY, isLegacyProject, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve, sharesFor } from "./finance";
+import { DpPolicy, LEGACY_POLICY, isHpp, isLegacyProject, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve, policyFill, privePctFor, projectPrive, sharesFor } from "./finance";
 import {
   addWorkdays,
   atNoon,
@@ -329,4 +329,51 @@ export function forecast(
       profit: r.netProfit + r.estProfit,
     };
   });
+}
+
+
+// ---------- Hak prive per proyek (pengganti batas % omset) ----------
+
+export interface PriveRight {
+  project: Project;
+  total: number; // hak prive seluruh proyek
+  open: number; // hak yang sudah terbuka (uangnya sudah masuk, dan bahan sudah terbeli untuk kebijakan Des 2026)
+  waitingBahan: number; // hak dari DP yang menunggu bahan terbeli penuh
+  taken: number; // prive yang sudah dicatat untuk proyek ini
+  remaining: number; // boleh diambil sekarang
+  over: number; // kelebihan di atas hak terbuka
+}
+
+/** Prive dibatasi hak proyek: % kontrak, uangnya sudah masuk, dan (kebijakan Des 2026) bahan proyek sudah terbeli penuh. */
+export function priveRights(projects: Project[], transactions: Transaction[], settings: FinanceSettings): PriveRight[] {
+  return projects
+    .filter((p) => !p.archived && p.totalValue > 0)
+    .map((p) => {
+      const pol = policyFor(p, settings);
+      const received = transactions.filter((t) => t.projectId === p.id && isRealIncome(t)).reduce((a, t) => a + t.amount, 0);
+      const shares = sharesFor(p, settings.shares);
+      const fill = pol ? policyFill(p.totalValue, shares, pol, received) : undefined;
+      const pr = projectPrive(p, transactions, shares, privePctFor(p, settings), fill, p.status === "COMPLETED");
+      let dpOpen = pr.dpAvailable;
+      let waitingBahan = 0;
+      if (fill && pol?.order === "V2") {
+        const bahanTarget = fill.find((b) => b.key === "BAHAN")?.amount ?? 0;
+        const hppSpent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
+        if (hppSpent < bahanTarget) {
+          waitingBahan = dpOpen;
+          dpOpen = 0;
+        }
+      }
+      // proyek tanpa kebijakan DP: hak sebanding uang yang sudah masuk
+      const open = fill ? dpOpen + pr.lunasAvailable : pr.total * Math.min(1, received / p.totalValue);
+      return {
+        project: p,
+        total: pr.total,
+        open,
+        waitingBahan,
+        taken: pr.taken,
+        remaining: Math.max(0, open - pr.taken),
+        over: Math.max(0, pr.taken - open),
+      };
+    });
 }

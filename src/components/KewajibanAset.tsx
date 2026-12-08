@@ -9,7 +9,8 @@ import {
   LiabilityKind,
   DEFAULT_SETTINGS,
 } from "../types";
-import { isRealExpense, isRealIncome, priveLimit } from "../finance";
+import { isRealExpense, isRealIncome } from "../finance";
+import { priveRights } from "../plan";
 import { isOfficeOpexCategory, isPriveCategory } from "../categories";
 import { inPeriod, periodOfTs } from "../calendar";
 import {
@@ -360,7 +361,7 @@ export function KewajibanAset() {
 }
 
 function PolicyCard() {
-  const { settings, updateSettings, can, transactions } = useFinance();
+  const { settings, updateSettings, can, transactions, projects } = useFinance();
   const sh = settings.shares;
   const d = DEFAULT_SETTINGS.shares;
   const rek3 = sh.ops + sh.kontingensi + sh.prive + sh.expense;
@@ -370,17 +371,19 @@ function PolicyCard() {
   const omset = inP.filter(isRealIncome).reduce((a, t) => a + t.amount, 0);
   const priveTaken = inP.filter((t) => isRealExpense(t) && isPriveCategory(t.expenseCategory)).reduce((a, t) => a + t.amount, 0);
   const office = inP.filter((t) => isRealExpense(t) && isOfficeOpexCategory(t.expenseCategory)).reduce((a, t) => a + t.amount, 0);
-  const lim = priveLimit(omset, {
-    privePct: settings.privePct ?? 10,
-    priveReducedPct: settings.priveReducedPct ?? 5,
-    priveFullOmset: settings.priveFullOmset ?? 300000000,
-  });
+  const rights = priveRights(projects, transactions, settings);
+  const hakTerbuka = rights.reduce((a, r) => a + r.open, 0);
+  const sudahDiambil = rights.reduce((a, r) => a + r.taken, 0);
+  const bolehDiambil = rights.reduce((a, r) => a + r.remaining, 0);
+  const menungguBahan = rights.reduce((a, r) => a + r.waitingBahan, 0);
+  const lebih = rights.filter((r) => r.over > 0);
+  const tanpaProyek = inP
+    .filter((t) => isRealExpense(t) && isPriveCategory(t.expenseCategory) && !t.projectId)
+    .reduce((a, t) => a + t.amount, 0);
   const editable = can("editSettings");
   const fields = [
     ["Labour dari DP (% dari total labour)", "dpLabourPct", 50, 0, 100],
     ["Prive per proyek (% nilai kontrak)", "privePct", 7, 0, 30],
-    ["Batas pencairan prive saat omset di bawah ambang (% omset)", "priveReducedPct", 5, 0, 30],
-    ["Ambang omset per periode untuk prive penuh (Rp)", "priveFullOmset", 300000000, 0, 100000000000],
     ["Pagu petty cash operasional per bulan (Rp)", "monthlyOffice", 10000000, 0, 10000000000],
   ] as const;
 
@@ -405,8 +408,7 @@ function PolicyCard() {
         Berlaku untuk proyek skema 60/40 dan 30/30/40.
       </p>
       <div className="text-xs text-slate-600 p-3 bg-slate-50 rounded-xl border border-slate-100 mb-3">
-        Porsi saat ini: Rekening HPP Proyek {sh.bahan + sh.labour}% · Rekening Operasional {rek3}% (petty {sh.ops}, expense {sh.expense}, prive di muka {sh.prive}, tak
-        terduga {sh.kontingensi}) · Rekening Profit {sh.profit}%
+        Porsi saat ini: Rekening HPP Proyek {sh.bahan + sh.labour}% · Rekening Operasional {rek3}% (ops/petty {sh.ops}, biaya tetap {sh.expense}, prive {sh.prive}, kontingensi {sh.kontingensi}) · Rekening Profit {sh.profit}%
         {(!matches || !settings.policyV2From) && editable && (
           <button
             type="button"
@@ -450,18 +452,24 @@ function PolicyCard() {
       <div className="mt-3 pt-3 border-t border-slate-100">
         <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Periode {period.key} (cut off 26–25)</p>
         <Row label="Omset masuk periode ini" value={omset} />
-        <Row
-          label={`Batas pencairan prive (${lim.pct}% omset)`}
-          value={lim.limit}
-          hint={lim.full ? "Omset sudah di atas ambang: prive penuh" : "Omset di bawah ambang: sisa hak prive ditunda"}
-        />
         <Row label="Prive dicairkan periode ini" value={priveTaken} />
         <Row label="Petty cash operasional terpakai" value={office} hint={`Pagu ${formatRupiah(settings.monthlyOffice)}`} />
-        {priveTaken > lim.limit && (
-          <p className="flex items-center gap-1 text-[11px] text-rose-600 font-semibold mt-1">
-            <AlertTriangle size={12} /> Prive periode ini melebihi batas pencairan {formatRupiah(priveTaken - lim.limit)}.
+        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mt-3 mb-1">Hak prive proyek (semua proyek aktif)</p>
+        <Row label="Hak prive terbuka" value={hakTerbuka} hint="% kontrak tiap proyek, uangnya sudah masuk dan bahan sudah terbeli" />
+        <Row label="Prive sudah diambil" value={sudahDiambil} />
+        <Row label="Boleh diambil sekarang" value={bolehDiambil} />
+        {menungguBahan > 0 && <Row label="Menunggu bahan terbeli penuh" value={menungguBahan} hint="Terbuka setelah belanja bahan proyeknya lengkap" />}
+        {lebih.map((r) => (
+          <p key={r.project.id} className="flex items-center gap-1 text-[11px] text-rose-600 font-semibold mt-1">
+            <AlertTriangle size={12} /> Prive {r.project.name} melebihi hak terbuka {formatRupiah(r.over)}.
+          </p>
+        ))}
+        {tanpaProyek > 0 && (
+          <p className="flex items-center gap-1 text-[11px] text-amber-700 font-semibold mt-1">
+            <AlertTriangle size={12} /> Prive {formatRupiah(tanpaProyek)} periode ini belum ditautkan ke proyek, jadi tidak bisa dicek terhadap hak.
           </p>
         )}
+
         {office > settings.monthlyOffice && (
           <p className="flex items-center gap-1 text-[11px] text-amber-700 font-semibold mt-1">
             <AlertTriangle size={12} /> Petty cash melebihi pagu {formatRupiah(office - settings.monthlyOffice)}.
