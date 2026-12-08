@@ -136,6 +136,18 @@ function roundSplit(raw: Split, amount: number): Split {
 
 // ---------- Kebijakan DP fokus HPP ----------
 
+/** Porsi alokasi untuk satu proyek: porsi standar, ditimpa lock budget proyek bila ada.
+ *  Selisih bahan + labour + kontingensi diambil dari (atau dikembalikan ke) porsi profit. */
+export function sharesFor(
+  project: { budgetLock?: { bahan: number; labour: number; kontingensi: number } } | undefined,
+  shares: AllocationShares,
+): AllocationShares {
+  const l = project?.budgetLock;
+  if (!l) return shares;
+  const delta = l.bahan - shares.bahan + (l.labour - shares.labour) + (l.kontingensi - shares.kontingensi);
+  return { ...shares, bahan: l.bahan, labour: l.labour, kontingensi: l.kontingensi, profit: Math.max(0, shares.profit - delta) };
+}
+
 export interface DpPolicy {
   dpPct: number; // total DP (semua DP) dalam % nilai kontrak
   dpLabourPct: number; // % dari total labour yang dibayar dari DP
@@ -246,9 +258,9 @@ export function computePolicyAllocation(
 
 /** Transfer pelepasan profit saat serah terima: selisih alokasi penuh dikurangi yang sudah ditransfer. */
 export function buildPolicyReleaseTransfers(
-  project: { id: string; name: string; totalValue: number },
+  project: { id: string; name: string; totalValue: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } },
   transactions: Transaction[],
-  shares: AllocationShares,
+  baseShares: AllocationShares,
   pol: DpPolicy,
   date: number,
 ): Transaction[] {
@@ -256,6 +268,7 @@ export function buildPolicyReleaseTransfers(
     .filter((t) => t.projectId === project.id && isRealIncome(t))
     .reduce((s, t) => s + t.amount, 0);
   if (received <= 0) return [];
+  const shares = sharesFor(project, baseShares);
   const full = computePolicyAllocation(received, shares, project.totalValue, 0, { ...pol, handedOver: true });
   const done = { REK2: 0, REK3: 0, REK4: 0 };
   for (const t of transactions) {
@@ -659,8 +672,9 @@ export function analyzeProject(
   project: Project,
   transactions: Transaction[],
   supports: ProjectSupport[],
-  shares: AllocationShares,
+  baseShares: AllocationShares,
 ): DebtAnalysis {
+  const shares = sharesFor(project, baseShares);
   const tx = transactions.filter((t) => t.projectId === project.id);
   const contract = project.totalValue;
   const received = tx.filter(isRealIncome).reduce((s, t) => s + t.amount, 0);

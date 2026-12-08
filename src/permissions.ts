@@ -14,7 +14,8 @@ export type Action =
   | "archiveProject"
   | "manageLedger" // catat / ubah kewajiban dan aset tetap
   | "deleteLedger" // hapus kewajiban / aset tetap
-  | "adjustBalance"; // sesuaikan saldo rekening & saldo pembukaan
+  | "adjustBalance" // sesuaikan saldo rekening & saldo pembukaan
+  | "adjustBudget"; // atur lock budget per proyek
 
 const MATRIX: Record<Action, Role[]> = {
   closePeriod: ["OWNER"],
@@ -28,6 +29,7 @@ const MATRIX: Record<Action, Role[]> = {
   manageLedger: ["OWNER", "FINANCE", "AKUNTAN"],
   deleteLedger: ["OWNER"],
   adjustBalance: ["OWNER", "FINANCE"],
+  adjustBudget: ["OWNER", "FINANCE"],
 };
 
 export function roleCan(role: Role | undefined, action: Action): boolean {
@@ -46,4 +48,5 @@ export const ACTION_DENIED: Record<Action, string> = {
   manageLedger: "Anda tidak memiliki akses untuk mengubah kewajiban dan aset tetap.",
   deleteLedger: "Hanya Owner yang dapat menghapus kewajiban atau aset tetap.",
   adjustBalance: "Penyesuaian saldo dan saldo pembukaan hanya oleh Owner atau Kepala Finance. Laporkan selisihnya ke Salwa.",
+  adjustBudget: "Hanya Owner dan Kepala Finance yang dapat mengatur lock budget proyek.",
 };

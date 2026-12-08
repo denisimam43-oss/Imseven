@@ -27,6 +27,7 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   LEGACY_UPLOAD: "Unggah data lama",
   LIABILITY: "Kewajiban",
   ASSET: "Aset tetap",
+  BUDGET_LOCK: "Lock budget proyek",
 };
 
 /**
