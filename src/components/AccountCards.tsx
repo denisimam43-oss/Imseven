@@ -33,7 +33,7 @@ const CARDS: {
   {
     key: "REK3",
     title: "Rekening Operasional",
-    sub: "Rek 3 • Petty, expense, prive di muka, tak terduga",
+    sub: "Rek 3 • Ops/petty, prive, biaya tetap, kontingensi",
     hint: "Gaji, sewa, iklan, operasional",
     icon: <Building2 size={20} />,
     iconCls: "bg-sky-50 text-sky-500",

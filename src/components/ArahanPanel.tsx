@@ -169,7 +169,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
               {groups.map(([key, g]) => (
                 <div key={key} className="rounded-xl border border-slate-200 p-3">
                   <p className="text-xs font-semibold text-slate-700 mb-2">
-                    {g.parent ? g.parent.description : "Alokasi"}
+                    {g.parent ? g.parent.description : (g.items[0]?.description ?? "Alokasi").replace(/ Rekening [^→]+→ Rekening [^-]+- /, " · ")}
                     {g.parent && <span className="text-slate-400 font-normal"> · masuk {fmtDay(new Date(g.parent.date))} · {formatRupiah(g.parent.amount)}</span>}
                   </p>
                   <ul className="space-y-1.5">
