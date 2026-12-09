@@ -442,8 +442,8 @@ function ModalBody({
   );
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden my-8">
+    <div className="fixed inset-0 bg-slate-900/50 z-50 flex justify-center p-4 backdrop-blur-sm overflow-y-auto overscroll-contain">
+      <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden my-auto">
         <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
           <div>
             <h4 className="font-bold text-slate-800 text-base">{title[activeModal][0]}</h4>
@@ -486,7 +486,7 @@ function ModalBody({
                 />
               </Field>
               {!isDebt && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-4">
                   <Field label="Kategori Proyek" hint="Menentukan durasi produksi & instalasi.">
                     <select value={projCategory} onChange={(e) => setProjCategory(e.target.value as ProjectCategory)} className={inputCls}>
                       {(Object.keys(CATEGORY_LABEL) as ProjectCategory[]).map((k) => (
@@ -786,14 +786,14 @@ function ModalBody({
                 <Field label="Dari">
                   <select value={account} onChange={(e) => setAccount(e.target.value as RekeningType)} className={inputCls}>
                     {(Object.keys(REKENING_LABEL) as RekeningType[]).map((k) => (
-                      <option key={k} value={k}>{k}</option>
+                      <option key={k} value={k}>{k} · {REKENING_LABEL[k]}</option>
                     ))}
                   </select>
                 </Field>
                 <Field label="Ke">
                   <select value={toAccount} onChange={(e) => setToAccount(e.target.value as RekeningType)} className={inputCls}>
                     {(Object.keys(REKENING_LABEL) as RekeningType[]).map((k) => (
-                      <option key={k} value={k}>{k}</option>
+                      <option key={k} value={k}>{k} · {REKENING_LABEL[k]}</option>
                     ))}
                   </select>
                 </Field>

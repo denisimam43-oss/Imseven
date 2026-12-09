@@ -327,8 +327,8 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
       </ul>
 
       {handover && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex justify-center p-4 backdrop-blur-sm overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden my-auto">
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50">
               <h4 className="font-bold text-slate-800 text-base">Serah Terima Proyek</h4>
               <p className="text-xs text-slate-500 font-medium">{handover.name}</p>
@@ -370,8 +370,8 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
       )}
 
       {planEdit && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex justify-center p-4 backdrop-blur-sm overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden my-auto">
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50">
               <h4 className="font-bold text-slate-800 text-base">Rencana Produksi & Tagihan</h4>
               <p className="text-xs text-slate-500 font-medium">{planEdit.name}</p>
