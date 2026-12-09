@@ -536,7 +536,8 @@ export function summarizeProject(project: Project, transactions: Transaction[]):
   const tx = transactions.filter((t) => t.projectId === project.id);
   const received = tx.filter(isRealIncome).reduce((s, t) => s + t.amount, 0);
   const hpp = tx.filter(isHpp).reduce((s, t) => s + t.amount, 0);
-  const totalCost = tx.filter(isRealExpense).reduce((s, t) => s + t.amount, 0);
+  // Prive/dividen yang ditautkan ke proyek (untuk mengecek hak prive) bukan biaya proyek.
+  const totalCost = tx.filter((t) => isRealExpense(t) && !isOwnerWithdrawal(t)).reduce((s, t) => s + t.amount, 0);
   const recognized = project.status === "COMPLETED";
   const revenue = recognized ? project.totalValue : 0;
   const estimatedProfit = project.totalValue - totalCost;
@@ -585,7 +586,7 @@ export function computeProfitLoss(
   const ids = new Set(completed.map((p) => p.id));
   const revenue = completed.reduce((s, p) => s + p.totalValue, 0);
   const projectCost = allTransactions
-    .filter((t) => isRealExpense(t) && !isTaxReserve(t) && t.projectId && ids.has(t.projectId))
+    .filter((t) => isRealExpense(t) && !isTaxReserve(t) && !isOwnerWithdrawal(t) && t.projectId && ids.has(t.projectId))
     .reduce((s, t) => s + t.amount, 0);
   // Biaya non-proyek. Prive & dividen adalah pengambilan pemilik, dan cadangan pajak adalah dana
   // yang disisihkan; keduanya bukan beban usaha.
