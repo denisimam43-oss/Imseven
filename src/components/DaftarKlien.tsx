@@ -339,7 +339,7 @@ function Detail({
                 <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                   Alokasi DP dan pelunasan{" "}
                   <span className="normal-case tracking-normal font-semibold text-slate-400">
-                    · {legacy ? "kebijakan lama" : settings.policyV2From ? "kebijakan Des 2026" : "kebijakan berlaku"}
+                    · {legacy ? "kebijakan lama" : pol?.order === "V3" ? "kebijakan Des 2026 · seluruh HPP dari DP" : settings.policyV2From ? "kebijakan Des 2026" : "kebijakan berlaku"}
                   </span>
                 </p>
                 {legacy && can("adjustBudget") && project.status !== "COMPLETED" && (
@@ -379,7 +379,9 @@ function Detail({
               </p>
               {rek3FromDp > 0 && !releaseOk && (
                 <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                  {pol?.order === "V2"
+                  {pol?.order === "V3"
+                    ? "Prive proyek ini belum boleh dipakai: belanja HPP belum mencapai jatah bahan dengan bukti."
+                    : pol?.order === "V2"
                     ? "Ops/petty cash dan prive proyek ini belum boleh dipakai: bahan belum terbeli penuh dengan bukti."
                     : "Petty cash, dana expense, dan prive di muka belum boleh dipakai: bahan proyek ini belum terbeli penuh dengan bukti."}
                 </p>

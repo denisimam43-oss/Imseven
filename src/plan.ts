@@ -9,7 +9,7 @@ import {
   ProjectPlan,
   Transaction,
 } from "./types";
-import { DpPolicy, LEGACY_POLICY, isHpp, isLegacyProject, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve, policyFill, privePctFor, projectPrive, sharesFor } from "./finance";
+import { DpPolicy, LEGACY_POLICY, isDes2026, isHpp, policyOrderFor, isLegacyProject, isOwnerWithdrawal, isRealExpense, isRealIncome, isTaxReserve, policyFill, privePctFor, projectPrive, sharesFor } from "./finance";
 import {
   addWorkdays,
   atNoon,
@@ -54,20 +54,19 @@ export const dpTotalPct = (scheme: PaymentScheme) =>
 
 /** Kebijakan DP fokus HPP hanya untuk proyek yang ditandai saat dibuat (bukan utang project). */
 export function policyFor(
-  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject"> & { createdAt?: number; budgetLock?: object },
+  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject"> & { createdAt?: number; budgetLock?: object; policyRev?: "V3" },
   settings: FinanceSettings,
   scheme: PaymentScheme | undefined = project.paymentScheme,
   forceOn = false,
 ): DpPolicy | undefined {
   if (!forceOn && project.allocPolicy !== "DP_HPP") return undefined;
   if (project.isDebtProject || !scheme) return undefined;
-  const legacy = isLegacyProject(project, settings.policyV2From);
-  const v2 = !!settings.policyV2From && !legacy;
+  const order = policyOrderFor(project, settings);
   return {
     dpPct: dpTotalPct(scheme),
-    dpLabourPct: legacy ? LEGACY_POLICY.dpLabourPct : settings.dpLabourPct ?? 15,
+    dpLabourPct: order === "V1" ? LEGACY_POLICY.dpLabourPct : order === "V3" ? 100 : settings.dpLabourPct ?? 15,
     handedOver: project.status === "COMPLETED",
-    order: v2 ? "V2" : "V1",
+    order,
   };
 }
 
@@ -356,7 +355,7 @@ export function priveRights(projects: Project[], transactions: Transaction[], se
       const pr = projectPrive(p, transactions, shares, privePctFor(p, settings), fill, p.status === "COMPLETED");
       let dpOpen = pr.dpAvailable;
       let waitingBahan = 0;
-      if (fill && pol?.order === "V2") {
+      if (fill && isDes2026(pol?.order)) {
         const bahanTarget = fill.find((b) => b.key === "BAHAN")?.amount ?? 0;
         const hppSpent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
         if (hppSpent < bahanTarget) {

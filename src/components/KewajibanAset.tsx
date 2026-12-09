@@ -382,7 +382,7 @@ function PolicyCard() {
     .reduce((a, t) => a + t.amount, 0);
   const editable = can("editSettings");
   const fields = [
-    ["Labour dari DP (% dari total labour)", "dpLabourPct", 50, 0, 100],
+    ["Labour dari DP (% dari total labour, proyek Des 2026 awal)", "dpLabourPct", 50, 0, 100],
     ["Prive per proyek (% nilai kontrak)", "privePct", 7, 0, 30],
     ["Pagu petty cash operasional per bulan (Rp)", "monthlyOffice", 10000000, 0, 10000000000],
   ] as const;
@@ -394,9 +394,22 @@ function PolicyCard() {
         {settings.policyV2From ? (
           <>
             Kebijakan Des 2026 aktif sejak {new Date(settings.policyV2From).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}.
-            DP: bahan, labour DP, ops/petty, lalu prive. Pelunasan: labour sisa, biaya tetap, kontingensi, lalu profit ke Rekening Profit
-            (terisi saat serah terima). Sisa bahan saat serah terima masuk kolam kontingensi; prive baru boleh ditarik setelah bahan terbeli
-            penuh. Proyek yang dibuat sebelum tanggal itu tetap memakai kebijakan lama (53/28/19) sampai selesai.
+            {" "}
+            {settings.policyV3From ? (
+              <>
+                Seluruh HPP wajib tersedia dari DP (aktif sejak{" "}
+                {new Date(settings.policyV3From).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}).
+                DP 60%: bahan 43 + labour 10 + prive 7. Pelunasan 40%: ops/petty 5, biaya tetap 10, kontingensi 5, lalu profit ke Rekening Profit
+                (terisi saat serah terima). Proyek Des 2026 yang dibuat sebelum tanggal ini tetap memakai pembagian awal (labour DP 5, ops 5 dari DP).
+              </>
+            ) : (
+              <>
+                DP: bahan, labour DP, ops/petty, lalu prive. Pelunasan: labour sisa, biaya tetap, kontingensi, lalu profit ke Rekening Profit
+                (terisi saat serah terima).
+              </>
+            )}{" "}
+            Sisa bahan saat serah terima masuk kolam kontingensi; prive baru boleh ditarik setelah belanja HPP mencapai jatah bahan.
+            Proyek yang dibuat sebelum kebijakan Des 2026 tetap memakai kebijakan lama (53/28/19) sampai selesai.
           </>
         ) : (
           <>
@@ -431,6 +444,22 @@ function PolicyCard() {
             className="mt-2 block bg-slate-900 text-white rounded-lg text-xs font-bold px-3 py-1.5"
           >
             Terapkan kebijakan Des 2026 (HPP 53 · Ops 27 · Profit 20)
+          </button>
+        )}
+        {matches && settings.policyV2From && !settings.policyV3From && editable && (
+          <button
+            type="button"
+            onClick={async () => {
+              if (
+                await uiConfirm(
+                  `Terapkan aturan "seluruh HPP dari DP"?\n\nDP 60%: bahan 43 + labour 10 + prive 7 (HPP 53% tersedia penuh).\nPelunasan 40%: ops/petty 5 + biaya tetap 10 + kontingensi 5 + profit 20.\n\nBerlaku untuk proyek yang dibuat mulai sekarang. Proyek yang sudah berjalan tidak berubah; proyek lama yang dipindah ke Des 2026 sesudah ini ikut aturan baru.`,
+                )
+              )
+                updateSettings({ policyV3From: Date.now() });
+            }}
+            className="mt-2 block bg-emerald-700 text-white rounded-lg text-xs font-bold px-3 py-1.5"
+          >
+            Terapkan: seluruh HPP 53% dari DP
           </button>
         )}
       </div>

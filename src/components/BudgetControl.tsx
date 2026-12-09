@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useFinance } from "../store/FinanceContext";
-import { isRealIncome, isRealExpense, isHpp, sharesFor, privePctFor, isLegacyProject, LEGACY_POLICY } from "../finance";
+import { isRealIncome, isRealExpense, isHpp, sharesFor, privePctFor, isLegacyProject, LEGACY_POLICY, policyFill } from "../finance";
+import { policyFor } from "../plan";
 import { uiAlert, uiConfirm } from "../dialog";
 import type { Project } from "../types";
 import {
@@ -93,7 +94,18 @@ export function BudgetControl() {
     const ps = sharesFor(p, sh);
     const lock = Math.round((p.totalValue * (ps.bahan + ps.labour)) / 100);
     const spent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
-    return { p, ps, lock, spent };
+    // Dana HPP yang tersedia dari DP: bucket bahan + labour tahap DP (Rekening HPP Proyek) menurut aturan proyek itu.
+    const pol = policyFor(p, settings);
+    let dpHpp = 0;
+    let funded = 0;
+    if (pol) {
+      const received = transactions.filter((t) => t.projectId === p.id && isRealIncome(t)).reduce((a, t) => a + t.amount, 0);
+      const fill = policyFill(p.totalValue, sharesFor(p, sh), pol, received);
+      const hppBuckets = fill.filter((b) => b.account === "REK2");
+      dpHpp = Math.round(hppBuckets.filter((b) => b.stage === "DP").reduce((a, b) => a + b.amount, 0));
+      funded = Math.round(hppBuckets.reduce((a, b) => a + b.filled, 0));
+    }
+    return { p, ps, lock, spent, dpHpp, funded, order: pol?.order };
   });
   const lockHPP = hppRows.reduce((a, r) => a + r.lock, 0);
   const hppSpentProjects = hppRows.reduce((a, r) => a + r.spent, 0);
@@ -124,13 +136,22 @@ export function BudgetControl() {
   const opsSisa = Math.max(0, lockOpexKantor - opexKantorSpent);
   const tutupTetap = lockOpexTetap + opsSisa;
 
+  const dpHppTotal = hppRows.reduce((a, r) => a + r.dpHpp, 0);
+  const hppFundedTotal = hppRows.reduce((a, r) => a + r.funded, 0);
+  const hppNote =
+    lockHPP > 0 && hppRows.some((r) => r.order)
+      ? dpHppTotal >= lockHPP
+        ? `HPP penuh dari DP · dana masuk ${formatRupiah(Math.min(hppFundedTotal, lockHPP))}`
+        : `Dari DP ${formatRupiah(dpHppTotal)}, sisa ${formatRupiah(lockHPP - dpHppTotal)} dari pelunasan · dana masuk ${formatRupiah(hppFundedTotal)}`
+      : "Bahan + tukang, dari nilai kontrak";
+
   const budgetCards = [
     {
       title: `HPP proyek (Lock ${sh.bahan + sh.labour}% kontrak)`,
       limit: lockHPP,
       actual: hppSpentProjects,
       isOver: hppSpentProjects > lockHPP && lockHPP > 0,
-      note: "Bahan + tukang, dari nilai kontrak",
+      note: hppNote,
       color: "amber",
     },
     {
@@ -268,7 +289,7 @@ export function BudgetControl() {
                     {formatRupiah(card.actual)}
                   </p>
                 </div>
-                <p className="text-[10px] text-slate-400 max-w-[140px] text-right truncate">
+                <p className="text-[10px] leading-snug text-slate-400 max-w-[55%] text-right">
                   {card.note}
                 </p>
               </div>
@@ -380,7 +401,15 @@ export function BudgetControl() {
   );
 }
 
-type HppRow = { p: Project; ps: { bahan: number; labour: number; kontingensi: number }; lock: number; spent: number };
+type HppRow = {
+  p: Project;
+  ps: { bahan: number; labour: number; kontingensi: number };
+  lock: number;
+  spent: number;
+  dpHpp: number; // bagian HPP yang didanai dari DP menurut aturan proyek
+  funded: number; // dana HPP yang sudah masuk (uang klien yang sudah diterima)
+  order?: "V1" | "V2" | "V3";
+};
 
 /** Lock budget per proyek. Owner & Finance bisa menyesuaikan porsi bahan, labour, dan tak terduga per proyek. */
 function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
@@ -439,6 +468,7 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
               <th className="text-left px-4 py-2 font-bold">Proyek</th>
               <th className="text-right px-3 py-2 font-bold">Nilai kontrak</th>
               <th className="text-right px-3 py-2 font-bold">Lock HPP</th>
+              <th className="text-right px-3 py-2 font-bold">HPP dari DP</th>
               <th className="text-right px-3 py-2 font-bold">Terpakai</th>
               <th className="text-right px-3 py-2 font-bold">Sisa</th>
               {editable && <th className="px-3 py-2" />}
@@ -469,6 +499,17 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
                         {Number(pctLock.toFixed(2))}% (bahan {r.ps.bahan}, labour {r.ps.labour})
                       </div>
                     </td>
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-800">
+                      {r.order ? formatRupiah(r.dpHpp) : "-"}
+                      {r.order && (
+                        <div className={cn("text-[10px] font-sans font-semibold", r.dpHpp >= r.lock ? "text-emerald-700" : "text-amber-700")}>
+                          {r.dpHpp >= r.lock ? "HPP penuh dari DP" : `sisa ${formatRupiah(r.lock - r.dpHpp)} dari pelunasan`}
+                        </div>
+                      )}
+                      {r.order && (
+                        <div className="text-[10px] font-sans text-slate-400">masuk {formatRupiah(Math.min(r.funded, r.lock))}</div>
+                      )}
+                    </td>
                     <td className={cn("px-3 py-2.5 text-right font-mono", over ? "text-rose-600 font-bold" : "text-slate-700")}>
                       {formatRupiah(r.spent)}
                     </td>
@@ -496,7 +537,7 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
                   </tr>
                   {editing && (
                     <tr className="bg-indigo-50/50 border-t border-indigo-100">
-                      <td colSpan={editable ? 6 : 5} className="px-4 py-3">
+                      <td colSpan={editable ? 7 : 6} className="px-4 py-3">
                         <div className="grid grid-cols-3 gap-2 max-w-md">
                           {(["bahan", "labour", "kontingensi"] as const).map((k) => (
                             <label key={k} className="text-[11px] font-semibold text-slate-600">

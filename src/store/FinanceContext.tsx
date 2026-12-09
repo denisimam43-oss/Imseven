@@ -589,6 +589,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       // Skema baku Seven (60/40 atau 30/30/40) memakai kebijakan DP fokus HPP
       if (!debtInput && (planInput.scheme === "60_40" || planInput.scheme === "30_30_40")) {
         newProject.allocPolicy = "DP_HPP";
+        if (settings.policyV2From && settings.policyV3From) newProject.policyRev = "V3";
       }
       // Rencana otomatis dibuat begitu DP masuk (proyek reguler, bukan utang project)
       if (!debtInput && firstPayment && firstPayment.amount > 0) {
@@ -678,7 +679,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const project = projects.find((p) => p.id === projectId);
     if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
     const sh = isLegacyProject(project) ? LEGACY_POLICY.shares : settings.shares;
-    const keepV2 = project.budgetLock?.policy === "V2";
+    const keepPolicy = project.budgetLock?.policy; // V2 / V3: proyek yang sudah memakai kebijakan Des 2026 tetap di sana
     const pct = (n: number) => `${Number(n.toFixed(2))}%`;
     if (lock) {
       const vals = [lock.bahan, lock.labour, lock.kontingensi];
@@ -706,12 +707,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       prev.map((p) => {
         if (p.id !== projectId) return p;
         const { budgetLock: _old, ...rest } = p;
-        const pol = keepV2 ? { policy: "V2" as const } : {};
+        const pol = keepPolicy ? { policy: keepPolicy } : {};
         if (lock)
           return { ...rest, budgetLock: { bahan: lock.bahan, labour: lock.labour, kontingensi: lock.kontingensi, note: lock.note.trim(), by: actor.name, at: Date.now(), ...pol } };
         // proyek yang sudah dipindah ke kebijakan Des 2026 tetap di kebijakan baru dengan porsi standar
-        return keepV2
-          ? { ...rest, budgetLock: { bahan: sh.bahan, labour: sh.labour, kontingensi: sh.kontingensi, note: "Kebijakan Des 2026 (standar)", by: actor.name, at: Date.now(), policy: "V2" as const } }
+        return keepPolicy
+          ? { ...rest, budgetLock: { bahan: sh.bahan, labour: sh.labour, kontingensi: sh.kontingensi, note: "Kebijakan Des 2026 (standar)", by: actor.name, at: Date.now(), policy: keepPolicy } }
           : rest;
       }),
     );
@@ -733,7 +734,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       note: "Dipindah ke kebijakan Des 2026",
       by: actor.name,
       at: Date.now(),
-      policy: "V2" as const,
+      policy: settings.policyV3From ? ("V3" as const) : ("V2" as const),
     };
     const moved = { ...project, budgetLock };
     const pol = policyFor(moved, settings);
