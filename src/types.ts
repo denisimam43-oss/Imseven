@@ -34,6 +34,7 @@ export interface Project {
   // "DP_HPP" = kebijakan DP fokus HPP: DP -> bahan, DP labour, petty cash, dana expense, prive di muka, tak terduga;
   // opex sisa & profit dari pelunasan; profit (Rek 4) baru terisi saat serah terima.
   allocPolicy?: "DP_HPP";
+  policyRev?: "V3"; // dibuat saat aturan "seluruh HPP dari DP" aktif (tidak bergantung tanggal DP)
   plan?: ProjectPlan;
 }
 
@@ -260,7 +261,7 @@ export interface ProjectBudgetLock {
   note: string; // alasan
   by: string;
   at: number;
-  policy?: "V2"; // proyek lama yang dipindah ke kebijakan Des 2026
+  policy?: "V2" | "V3"; // proyek lama yang dipindah ke kebijakan Des 2026 (V3 = seluruh HPP dari DP)
 }
 
 export interface AllocationShares {
@@ -292,11 +293,12 @@ export interface FinanceSettings {
   privePct: number; // hak prive per proyek (% nilai kontrak); shares.prive % diambil dari DP, sisanya dari profit setelah serah terima
   priveFullOmset: number; // omset periode minimal agar prive boleh dicairkan penuh
   priveReducedPct: number; // batas pencairan prive (% omset) selama omset di bawah ambang
+  policyV3From?: number; // aturan "seluruh HPP 53% dari DP" aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai aturan Des 2026 awal
   policyV2From?: number; // kebijakan Des 2026 aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai kebijakan lama
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
-  // Kebijakan Des 2026 (v2): DP 60% = bahan 43 + labour DP 5 + ops 5 + prive 7.
+  // Kebijakan Des 2026 (v2): DP 60% = bahan 43 + labour DP 5 + ops 5 + prive 7. (v3: DP 60% = bahan 43 + labour 10 + prive 7; ops 5 ke pelunasan.)
   // Pelunasan 40% = labour sisa 5 + biaya tetap 10 + kontingensi 5 + profit 20.
   shares: { bahan: 43, labour: 10, ops: 5, kontingensi: 5, prive: 7, expense: 10, profit: 20 },
   monthlyExpense: 60000000,

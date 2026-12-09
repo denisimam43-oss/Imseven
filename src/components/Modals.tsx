@@ -25,7 +25,7 @@ import {
 } from "../categories";
 import { contingencyAfter } from "../contingency";
 import { formatRupiah, fromDateInput, toDateInput } from "../utils";
-import { analyzeProject, computeAllocation, isHpp, isRealIncome, outstandingSupportFor, policyFill, sharesFor } from "../finance";
+import { analyzeProject, computeAllocation, isDes2026, isHpp, isRealIncome, outstandingSupportFor, policyFill, sharesFor } from "../finance";
 import { useAuth } from "../auth/AuthContext";
 import { uiAlert, uiConfirm } from "../dialog";
 
@@ -344,7 +344,7 @@ function ModalBody({
       if (isPriveCategory(finalCategory) && selectedProjectId) {
         const proj = activeProjects.find((p) => p.id === selectedProjectId);
         const pol = proj ? policyFor(proj, settings) : undefined;
-        if (proj && pol?.order === "V2") {
+        if (proj && isDes2026(pol?.order)) {
           const received = transactions.filter((t) => t.projectId === proj.id && isRealIncome(t)).reduce((a, t) => a + t.amount, 0);
           const fill = policyFill(proj.totalValue, sharesFor(proj, settings.shares), pol, received);
           const bahanTarget = fill.find((x) => x.key === "BAHAN")?.amount ?? 0;
@@ -613,7 +613,7 @@ function ModalBody({
                           contract: contractValue,
                           policy:
                             !isDebt && (scheme === "60_40" || scheme === "30_30_40")
-                              ? policyFor({ allocPolicy: "DP_HPP", paymentScheme: scheme, status: "ONGOING" }, settings, scheme, true)
+                              ? policyFor({ allocPolicy: "DP_HPP", paymentScheme: scheme, status: "ONGOING", ...(settings.policyV3From ? { policyRev: "V3" as const } : {}) }, settings, scheme, true)
                               : undefined,
                         })}
                       />
