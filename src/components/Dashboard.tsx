@@ -174,14 +174,14 @@ export function Dashboard() {
             <button
               key={key}
               onClick={() => openModal(key)}
-              className={cn(key === "NEW_SUPPORT" && "col-span-2 sm:col-span-1", "group flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 transition-all text-left")}
+              className={cn(key === "NEW_SUPPORT" && "col-span-2 sm:col-span-1", "group flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 transition-all text-left")}
             >
-              <span className={cn("w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center", tone)}>
+              <span className={cn("w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl border flex items-center justify-center", tone)}>
                 <Icon size={19} />
               </span>
               <span className="min-w-0">
-                <span className="block text-[13px] font-extrabold text-slate-800 uppercase tracking-wide leading-tight">{label}</span>
-                <span className="block text-[11px] text-slate-500 mt-0.5 truncate">{hint}</span>
+                <span className="block text-xs sm:text-[13px] font-extrabold text-slate-800 uppercase tracking-normal sm:tracking-wide leading-tight">{label}</span>
+                <span className="block text-[11px] leading-snug text-slate-500 mt-0.5 sm:truncate">{hint}</span>
               </span>
             </button>
           ))}
