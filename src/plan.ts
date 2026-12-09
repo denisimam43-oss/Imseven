@@ -172,7 +172,7 @@ const HPP_EST_PCT = (s: FinanceSettings, p?: { createdAt?: number; budgetLock?: 
 
 function projectCost(projectId: string, transactions: Transaction[]) {
   return transactions
-    .filter((t) => t.projectId === projectId && isRealExpense(t) && !isTaxReserve(t))
+    .filter((t) => t.projectId === projectId && isRealExpense(t) && !isTaxReserve(t) && !isOwnerWithdrawal(t))
     .reduce((s, t) => s + t.amount, 0);
 }
 
