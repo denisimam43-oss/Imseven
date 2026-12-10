@@ -950,3 +950,28 @@ export function computeMarketTarget(
     projectsNeeded: avgProjectValue > 0 ? Math.ceil(capacity.target / avgProjectValue) : 0,
   };
 }
+
+/**
+ * Minus Rekening Operasional berarti biaya operasional sudah dibayar memakai uang DP yang masih tertahan di Rek HPP.
+ * Minus itu dibagi ke proyek berjalan sebanding dana HPP-nya (hanya yang dananya positif), supaya
+ * sisa dana proyek = dana DP dikurangi semua pengeluaran.
+ */
+export function rek3DeficitShares(projects: Project[], transactions: Transaction[], rek3Balance: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const deficit = Math.max(0, Math.round(-rek3Balance));
+  if (deficit <= 0) return out;
+  const funds = projects
+    .filter((p) => !p.archived && p.status === "ONGOING")
+    .map((p) => ({ id: p.id, fund: Math.max(0, projectFund(p, transactions)) }))
+    .filter((x) => x.fund > 0);
+  const total = funds.reduce((a, x) => a + x.fund, 0);
+  if (total <= 0) return out;
+  const take = Math.min(deficit, total);
+  let left = Math.round(take);
+  funds.forEach((x, i) => {
+    const part = i === funds.length - 1 ? left : Math.min(left, Math.round((take * x.fund) / total));
+    left -= part;
+    if (part > 0) out.set(x.id, part);
+  });
+  return out;
+}

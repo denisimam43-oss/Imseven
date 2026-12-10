@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useFinance } from "../store/FinanceContext";
 import { formatRupiah } from "../utils";
+import { rek3DeficitShares } from "../finance";
 import { Wallet, Briefcase, Building2, TrendingUp, Edit2, Check, X } from "lucide-react";
 import { RekeningType } from "../types";
 import { OpeningBalance } from "./OpeningBalance";
@@ -49,7 +50,7 @@ const CARDS: {
 ];
 
 export function AccountCards() {
-  const { balances, adjustBalance, pendingTransfers, can } = useFinance();
+  const { balances, adjustBalance, addTransfer, pendingTransfers, can, activeProjects, transactions } = useFinance();
   const pendingNet = (k: RekeningType) =>
     pendingTransfers.reduce((s, t) => s + (t.toAccount === k ? t.amount : 0) - (t.fromAccount === k ? t.amount : 0), 0);
   const [editing, setEditing] = useState<RekeningType | null>(null);
@@ -62,6 +63,22 @@ export function AccountCards() {
     REK4: balances.rek4,
   };
   const total = balances.rek1 + balances.rek2 + balances.rek3 + balances.rek4;
+
+  // REK3 minus berarti belanja operasional sudah memakai uang DP yang masih tertahan di REK2 (satu kolam uang klien).
+  const rek3Deficit = Math.max(0, Math.round(-balances.rek3));
+  const shares = rek3DeficitShares(activeProjects, transactions, balances.rek3);
+  const coverable = Array.from(shares.values()).reduce((a, x) => a + x, 0);
+  const coverRek3 = async () => {
+    if (
+      !await uiConfirm(
+        `Tutup minus Rekening Operasional ${formatRupiah(coverable)} dari Rekening HPP Proyek?\n\nIni mencatat transfer REK2 → REK3 sebesar ${formatRupiah(coverable)}. Saldo REK2 turun menjadi ${formatRupiah(balances.rek2 - coverable)} dan REK3 menjadi ${formatRupiah(balances.rek3 + coverable)}.\n\nLakukan setelah pemindahan dana yang sama dikerjakan di bank. Dana HPP yang terpakai untuk biaya operasional tetap terlihat sebagai pos over di panel Saldo per pos.`,
+      )
+    )
+      return;
+    shares.forEach((amt, projectId) => {
+      addTransfer("REK2", "REK3", amt, "Tutup minus Rek Operasional dari dana DP (Rek HPP)", Date.now(), projectId);
+    });
+  };
 
   const save = async (key: RekeningType) => {
     const n = Number(editValue.replace(/[^\d-]/g, ""));
@@ -135,6 +152,19 @@ export function AccountCards() {
               <p className="text-[10px] text-slate-400 mt-1">
                 {value[c.key] < 0 ? "Saldo minus: ada pengeluaran melebihi dana pos ini" : c.hint}
               </p>
+              {c.key === "REK2" && coverable > 0 && (
+                <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-[10px] text-amber-800 leading-snug">
+                  <p>
+                    Rek Operasional minus {formatRupiah(rek3Deficit)}: biayanya dibayar dari dana DP. Sisa efektif HPP setelah ditutup:{" "}
+                    <span className="font-bold font-mono">{formatRupiah(balances.rek2 - coverable)}</span>
+                  </p>
+                  {can("adjustBalance") && (
+                    <button onClick={coverRek3} className="mt-1 px-2 py-1 rounded bg-amber-600 text-white font-bold hover:bg-amber-700">
+                      Tutup minus REK3 dari REK2
+                    </button>
+                  )}
+                </div>
+              )}
               {pendingNet(c.key) !== 0 && (
                 <p className="text-[10px] font-semibold text-indigo-600 mt-1">
                   Arahan belum ditransfer: {pendingNet(c.key) > 0 ? "+" : "-"}
