@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import logo from "../assets/logo-mark.png";
 import { AccountCards } from "./AccountCards";
+import { PosBalances } from "./PosBalances";
 import { FinancialSummary } from "./FinancialSummary";
 import { BudgetControl } from "./BudgetControl";
 import { TargetsAndProgress } from "./TargetsAndProgress";
@@ -384,6 +385,7 @@ export function Dashboard() {
       {(activeTab === "ALL" || activeTab === "OVERVIEW") && (
         <>
           <AccountCards />
+          <PosBalances />
           <FinancialSummary />
           <BudgetControl />
           {activeTab === "OVERVIEW" && <TargetsAndProgress />}

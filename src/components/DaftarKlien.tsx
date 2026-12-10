@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor, isLegacyProject } from "../finance";
+import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor, isLegacyProject, isDes2026 } from "../finance";
 import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
@@ -377,13 +377,9 @@ function Detail({
               <p className="text-[11px] text-slate-500 mt-2">
                 Profit ditahan sampai serah terima. HPP terbeli {formatRupiah(hppSpent)} dari target bahan {formatRupiah(bahanTarget)}.
               </p>
-              {rek3FromDp > 0 && !releaseOk && (
+              {rek3FromDp > 0 && !releaseOk && !isDes2026(pol?.order) && (
                 <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                  {pol?.order === "V3"
-                    ? "Prive proyek ini belum boleh dipakai: belanja HPP belum mencapai jatah bahan dengan bukti."
-                    : pol?.order === "V2"
-                    ? "Ops/petty cash dan prive proyek ini belum boleh dipakai: bahan belum terbeli penuh dengan bukti."
-                    : "Petty cash, dana expense, dan prive di muka belum boleh dipakai: bahan proyek ini belum terbeli penuh dengan bukti."}
+                  Petty cash, dana expense, dan prive di muka belum boleh dipakai: bahan proyek ini belum terbeli penuh dengan bukti.
                 </p>
               )}
               {prive && prive.total > 0 && (

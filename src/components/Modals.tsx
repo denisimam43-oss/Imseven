@@ -12,6 +12,7 @@ import {
   SCHEME_LABEL,
 } from "../types";
 import { buildPlan, dpPct, planStatus, policyFor } from "../plan";
+import { computePosBalances, posLeftFor } from "../posBalances";
 import { fmtDay, periodInfo, periodOfTs } from "../calendar";
 import {
   CUSTOM_OPTION,
@@ -341,20 +342,6 @@ function ModalBody({
           extra = { lossCause };
         }
       }
-      if (isPriveCategory(finalCategory) && selectedProjectId) {
-        const proj = activeProjects.find((p) => p.id === selectedProjectId);
-        const pol = proj ? policyFor(proj, settings) : undefined;
-        if (proj && isDes2026(pol?.order)) {
-          const received = transactions.filter((t) => t.projectId === proj.id && isRealIncome(t)).reduce((a, t) => a + t.amount, 0);
-          const fill = policyFill(proj.totalValue, sharesFor(proj, settings.shares), pol, received);
-          const bahanTarget = fill.find((x) => x.key === "BAHAN")?.amount ?? 0;
-          const hppSpent = transactions.filter((t) => t.projectId === proj.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
-          if (hppSpent < bahanTarget)
-            return void uiAlert(
-              `Prive ${proj.name} belum boleh ditarik: bahan proyek baru terbeli ${formatRupiah(hppSpent)} dari ${formatRupiah(bahanTarget)}.\n\nKebijakan Des 2026: prive dari DP baru dicairkan setelah bahan proyek terbeli penuh dengan bukti.`,
-            );
-        }
-      }
       if (
         takesProfit &&
         debt.totalHole > 0 &&
@@ -363,6 +350,12 @@ function ModalBody({
         )
       )
         return;
+      // Kontrol dana pos: belanja tidak boleh melebihi dana yang sudah dibagikan dari uang klien.
+      const posRow = posLeftFor(computePosBalances(activeProjects, transactions, settings), finalCategory, selectedProjectId || undefined);
+      if (posRow && num > posRow.left) {
+        const msg = `${posRow.label}${posRow.projectName ? ` · ${posRow.projectName}` : ""}: dana yang sudah dibagikan ${formatRupiah(posRow.allocated)}, terpakai ${formatRupiah(posRow.spent)}, sisa ${formatRupiah(Math.max(0, posRow.left))}.\n\nPengeluaran ${formatRupiah(num)} melebihi sisa dana pos ini sebesar ${formatRupiah(num - Math.max(0, posRow.left))}. Selisih akan memakai dana pos lain atau dana HPP proyek.\n\nTetap catat? (disarankan konfirmasi Owner)`;
+        if (!await uiConfirm(msg)) return;
+      }
       const needsOwner =
         (num > settings.approvalLimit || takesProfit) && actor.role !== "OWNER";
       if (
