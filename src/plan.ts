@@ -353,16 +353,9 @@ export function priveRights(projects: Project[], transactions: Transaction[], se
       const shares = sharesFor(p, settings.shares);
       const fill = pol ? policyFill(p.totalValue, shares, pol, received) : undefined;
       const pr = projectPrive(p, transactions, shares, privePctFor(p, settings), fill, p.status === "COMPLETED");
-      let dpOpen = pr.dpAvailable;
-      let waitingBahan = 0;
-      if (fill && isDes2026(pol?.order)) {
-        const bahanTarget = fill.find((b) => b.key === "BAHAN")?.amount ?? 0;
-        const hppSpent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
-        if (hppSpent < bahanTarget) {
-          waitingBahan = dpOpen;
-          dpOpen = 0;
-        }
-      }
+      const dpOpen = pr.dpAvailable;
+      const waitingBahan = 0;
+      // Kebijakan Des 2026: prive dari DP boleh langsung dicairkan setelah DP dibagikan (tidak menunggu bahan terbeli).
       // proyek tanpa kebijakan DP: hak sebanding uang yang sudah masuk
       const open = fill ? dpOpen + pr.lunasAvailable : pr.total * Math.min(1, received / p.totalValue);
       return {

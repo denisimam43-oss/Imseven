@@ -408,7 +408,7 @@ function PolicyCard() {
                 (terisi saat serah terima).
               </>
             )}{" "}
-            Sisa bahan saat serah terima masuk kolam kontingensi; prive baru boleh ditarik setelah belanja HPP mencapai jatah bahan.
+            Sisa bahan saat serah terima masuk kolam kontingensi; prive 7% dari DP boleh langsung dicairkan (perlu persetujuan Owner).
             Proyek yang dibuat sebelum kebijakan Des 2026 tetap memakai kebijakan lama (53/28/19) sampai selesai.
           </>
         ) : (
@@ -484,7 +484,7 @@ function PolicyCard() {
         <Row label="Prive dicairkan periode ini" value={priveTaken} />
         <Row label="Petty cash operasional terpakai" value={office} hint={`Pagu ${formatRupiah(settings.monthlyOffice)}`} />
         <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mt-3 mb-1">Hak prive proyek (semua proyek aktif)</p>
-        <Row label="Hak prive terbuka" value={hakTerbuka} hint="% kontrak tiap proyek, uangnya sudah masuk dan bahan sudah terbeli" />
+        <Row label="Hak prive terbuka" value={hakTerbuka} hint="% kontrak tiap proyek dan uangnya sudah masuk" />
         <Row label="Prive sudah diambil" value={sudahDiambil} />
         <Row label="Boleh diambil sekarang" value={bolehDiambil} />
         {menungguBahan > 0 && <Row label="Menunggu bahan terbeli penuh" value={menungguBahan} hint="Terbuka setelah belanja bahan proyeknya lengkap" />}
