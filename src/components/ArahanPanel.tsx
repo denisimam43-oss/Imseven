@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useFinance } from "../store/FinanceContext";
 import { formatRupiah, cn, toDateInput, fromDateInput } from "../utils";
 import { REKENING_LABEL, Transaction } from "../types";
-import { analyzeProject } from "../finance";
+import { analyzeProject, rek3DeficitShares } from "../finance";
 import { planStatus } from "../plan";
 import { atNoon, fmtDay, PeriodInfo, shiftPeriod } from "../calendar";
 import { Compass, ArrowRight, CheckCircle2, HandCoins, Hammer, CalendarCheck, AlertTriangle, BookLock } from "lucide-react";
@@ -86,16 +86,19 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
   }, [activeProjects, transactions, todayTs]);
 
   // 3. Anggaran belanja bahan per proyek berjalan
+  const deficit = useMemo(() => rek3DeficitShares(activeProjects, transactions, balances.rek3), [activeProjects, transactions, balances.rek3]);
   const materials = useMemo(
     () =>
       activeProjects
         .filter((p) => p.status === "ONGOING")
         .map((p) => {
           const a = analyzeProject(p, transactions, supports, settings.shares);
-          return { p, rem: a.remMaterial, fund: a.fund, limit: Math.max(0, Math.min(a.remMaterial, a.fund)) };
+          const used = deficit.get(p.id) ?? 0; // dana DP yang sudah terpakai menutup biaya operasional
+          const fund = a.fund - used;
+          return { p, rem: a.remMaterial, fund, used, limit: Math.max(0, Math.min(a.remMaterial, fund)) };
         })
         .filter((x) => x.rem > 0),
-    [activeProjects, transactions, supports, settings.shares],
+    [activeProjects, transactions, supports, settings.shares, deficit],
   );
 
   // 4. Jadwal kalender 7 hari ke depan
@@ -245,6 +248,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
                     <span className="text-slate-400">
                       {" "}
                       · sisa anggaran {formatRupiah(m.rem)} · dana proyek {formatRupiah(m.fund)}
+                      {m.used > 0 && ` (sudah dikurangi Rp ${Math.round(m.used).toLocaleString("id-ID")} untuk menutup biaya operasional)`}
                     </span>
                     {m.fund < m.rem && <span className="block sm:inline text-rose-600 font-semibold"> · kurang {formatRupiah(m.rem - Math.max(0, m.fund))}</span>}
                   </span>
