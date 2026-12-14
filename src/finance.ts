@@ -229,7 +229,7 @@ export function policyOrderFor(
   return project?.policyRev === "V3" ? "V3" : "V2";
 }
 
-/** Kebijakan Des 2026 (V2 atau V3): biaya tetap & kontingensi dari pelunasan; prive boleh langsung cair setelah DP dibagikan. */
+/** Kebijakan Des 2026 (V2 atau V3): biaya tetap & kontingensi dari pelunasan, prive menunggu belanja HPP. */
 export const isDes2026 = (order?: "V1" | "V2" | "V3") => order === "V2" || order === "V3";
 
 export interface DpPolicy {
