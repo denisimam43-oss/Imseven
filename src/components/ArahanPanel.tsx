@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useFinance } from "../store/FinanceContext";
 import { formatRupiah, cn, toDateInput, fromDateInput } from "../utils";
 import { REKENING_LABEL, Transaction } from "../types";
-import { analyzeProject, rek3DeficitShares } from "../finance";
+import { analyzeProject, policyOrderFor, rek3DeficitShares } from "../finance";
 import { planStatus } from "../plan";
 import { atNoon, fmtDay, PeriodInfo, shiftPeriod } from "../calendar";
 import { Compass, ArrowRight, CheckCircle2, HandCoins, Hammer, CalendarCheck, AlertTriangle, BookLock } from "lucide-react";
@@ -94,11 +94,15 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
         .map((p) => {
           const a = analyzeProject(p, transactions, supports, settings.shares);
           const used = deficit.get(p.id) ?? 0; // dana DP yang sudah terpakai menutup biaya operasional
-          const fund = a.fund - used;
-          return { p, rem: a.remMaterial, fund, used, limit: Math.max(0, Math.min(a.remMaterial, fund)) };
+          const total = a.fund - used;
+          // Kebijakan v3: seluruh labour sudah ada di Rekening HPP sejak DP, jadi uang tukang yang belum dibayar
+          // disisihkan dulu dan tidak boleh dipakai belanja bahan.
+          const reserve = policyOrderFor(p, settings) === "V3" ? Math.min(Math.max(0, a.remLabour), Math.max(0, total)) : 0;
+          const fund = total - reserve;
+          return { p, rem: a.remMaterial, fund, used, reserve, limit: Math.max(0, Math.min(a.remMaterial, fund)) };
         })
         .filter((x) => x.rem > 0),
-    [activeProjects, transactions, supports, settings.shares, deficit],
+    [activeProjects, transactions, supports, settings, deficit],
   );
 
   // 4. Jadwal kalender 7 hari ke depan
@@ -247,7 +251,8 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
                     <b className="font-mono">{formatRupiah(m.limit)}</b>
                     <span className="text-slate-400">
                       {" "}
-                      · sisa anggaran {formatRupiah(m.rem)} · dana proyek {formatRupiah(m.fund)}
+                      · sisa anggaran {formatRupiah(m.rem)} · dana {m.reserve > 0 ? "bahan" : "proyek"} {formatRupiah(m.fund)}
+                      {m.reserve > 0 && ` (Rp ${Math.round(m.reserve).toLocaleString("id-ID")} disisihkan untuk upah tukang)`}
                       {m.used > 0 && ` (sudah dikurangi Rp ${Math.round(m.used).toLocaleString("id-ID")} untuk menutup biaya operasional)`}
                     </span>
                     {m.fund < m.rem && <span className="block sm:inline text-rose-600 font-semibold"> · kurang {formatRupiah(m.rem - Math.max(0, m.fund))}</span>}
