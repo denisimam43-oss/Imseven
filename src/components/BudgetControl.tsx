@@ -414,9 +414,12 @@ type HppRow = {
 /** Lock budget per proyek. Owner & Finance bisa menyesuaikan porsi bahan, labour, dan tak terduga per proyek. */
 function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
   const { settings, can, setProjectBudgetLock, migrateProjectPolicy } = useFinance();
-  const migrate = async (r: HppRow) => {
+  const migrate = async (r: HppRow, toV3 = false) => {
     if (
       !(await uiConfirm(
+        toV3
+          ? `Pindahkan ${r.p.name} ke V3 (seluruh HPP 53% dari DP)?\n\nDP 60% = bahan 43 + labour 10 + prive 7; pelunasan 40% = ops 5 + biaya tetap 10 + kontingensi 5 + profit 20. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`
+          :
         `Pindahkan ${r.p.name} ke kebijakan Des 2026?\n\nPorsi proyek ini menjadi bahan ${sh.bahan}, labour ${sh.labour}, ops ${sh.ops}, prive ${sh.prive}, biaya tetap ${sh.expense}, kontingensi ${sh.kontingensi}, profit ${sh.profit}. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
       ))
     )
@@ -524,6 +527,14 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
                         >
                           <SlidersHorizontal size={12} /> {editing ? "Tutup" : "Atur"}
                         </button>
+                        {!isLegacyProject(r.p) && r.order === "V2" && settings.policyV3From && r.p.status !== "COMPLETED" && (
+                          <button
+                            onClick={() => migrate(r, true)}
+                            className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-1.5 border border-emerald-200 bg-emerald-50 rounded-lg text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            Pindah ke V3
+                          </button>
+                        )}
                         {isLegacyProject(r.p) && settings.policyV2From && r.p.status !== "COMPLETED" && (
                           <button
                             onClick={() => migrate(r)}

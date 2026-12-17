@@ -65,6 +65,7 @@ import {
   buildBahanSurplusTransfer,
   buildPolicyMigrationTransfers,
   isLegacyProject,
+  policyOrderFor,
   LEGACY_POLICY,
 } from "../finance";
 import { uiAlert } from "../dialog";
@@ -724,33 +725,40 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const project = projects.find((p) => p.id === projectId);
     if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
     if (!settings.policyV2From) return { ok: false, message: "Kebijakan Des 2026 belum diterapkan di tab Kewajiban, Aset & Neraca." };
-    if (!isLegacyProject(project, settings.policyV2From)) return { ok: false, message: "Proyek ini sudah memakai kebijakan Des 2026." };
+    const legacy = isLegacyProject(project, settings.policyV2From);
+    // Proyek Des 2026 awal (V2) boleh naik ke V3 (seluruh HPP dari DP) setelah aturan V3 diaktifkan Owner.
+    const upgradeV2 = !legacy && policyOrderFor(project, settings) === "V2";
+    if (!legacy && !upgradeV2) return { ok: false, message: "Proyek ini sudah memakai kebijakan Des 2026 v3 (seluruh HPP dari DP)." };
+    if (upgradeV2 && !settings.policyV3From)
+      return { ok: false, message: 'Aturan "seluruh HPP 53% dari DP" belum diaktifkan. Owner perlu menekan "Terapkan: seluruh HPP 53% dari DP" di tab Kewajiban, Aset & Neraca.' };
     if (project.status === "COMPLETED") return { ok: false, message: "Proyek sudah serah terima; tidak perlu dipindah." };
     const sh = settings.shares;
-    const budgetLock = {
-      bahan: sh.bahan,
-      labour: sh.labour,
-      kontingensi: sh.kontingensi,
-      note: "Dipindah ke kebijakan Des 2026",
-      by: actor.name,
-      at: Date.now(),
-      policy: settings.policyV3From ? ("V3" as const) : ("V2" as const),
-    };
+    const budgetLock = upgradeV2 && project.budgetLock
+      ? { ...project.budgetLock, by: actor.name, at: Date.now(), policy: "V3" as const } // lock manual proyek tetap, hanya kebijakannya naik
+      : {
+          bahan: sh.bahan,
+          labour: sh.labour,
+          kontingensi: sh.kontingensi,
+          note: upgradeV2 ? "Dipindah ke kebijakan Des 2026 v3 (seluruh HPP dari DP)" : "Dipindah ke kebijakan Des 2026",
+          by: actor.name,
+          at: Date.now(),
+          policy: settings.policyV3From ? ("V3" as const) : ("V2" as const),
+        };
     const moved = { ...project, budgetLock };
     const pol = policyFor(moved, settings);
     const fix = pol ? buildPolicyMigrationTransfers(moved, transactions, sh, pol, Date.now()) : [];
-    logAudit("BUDGET_LOCK", `Pindah ke kebijakan Des 2026: ${project.name}${fix.length ? ` · koreksi ${formatRupiah(fix[0].amount)}` : ""}`, {
+    logAudit("BUDGET_LOCK", `${upgradeV2 ? "Pindah ke V3 (seluruh HPP dari DP)" : "Pindah ke kebijakan Des 2026"}: ${project.name}${fix.length ? ` · koreksi ${formatRupiah(fix[0].amount)}` : ""}`, {
       target: projectId,
-      before: { kebijakan: "lama" },
-      after: { kebijakan: "Des 2026", koreksi: fix[0]?.amount ?? 0 },
+      before: { kebijakan: upgradeV2 ? "Des 2026 awal (V2)" : "lama" },
+      after: { kebijakan: upgradeV2 ? "Des 2026 v3" : "Des 2026", koreksi: fix[0]?.amount ?? 0 },
     });
     setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, budgetLock } : p)));
     if (fix.length) setTransactions((prev) => [...fix, ...prev]);
     return {
       ok: true,
       message: fix.length
-        ? `${project.name} sekarang memakai kebijakan Des 2026. Ada arahan transfer koreksi ${formatRupiah(fix[0].amount)} (${REKENING_LABEL[fix[0].fromAccount!]} → ${REKENING_LABEL[fix[0].toAccount!]}) di panel Arahan Admin.`
-        : `${project.name} sekarang memakai kebijakan Des 2026.`,
+        ? `${project.name} sekarang memakai kebijakan Des 2026${upgradeV2 ? " v3 (seluruh HPP dari DP)" : ""}. Ada arahan transfer koreksi ${formatRupiah(fix[0].amount)} (${REKENING_LABEL[fix[0].fromAccount!]} → ${REKENING_LABEL[fix[0].toAccount!]}) di panel Arahan Admin.`
+        : `${project.name} sekarang memakai kebijakan Des 2026${upgradeV2 ? " v3 (seluruh HPP dari DP)" : ""}.`,
     };
   };
 
