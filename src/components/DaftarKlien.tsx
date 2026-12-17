@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Search, X, Archive, ArchiveRestore, Trash2, Wallet, Users } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor, isLegacyProject, isDes2026 } from "../finance";
+import { policyFill, projectPrive, summarizeProject, isHpp, sharesFor, privePctFor, isLegacyProject, isDes2026, policyOrderFor } from "../finance";
 import { policyFor } from "../plan";
 import { formatRupiah, cn } from "../utils";
 import { fmtDay } from "../calendar";
@@ -342,6 +342,24 @@ function Detail({
                     · {legacy ? "kebijakan lama" : pol?.order === "V3" ? "kebijakan Des 2026 · seluruh HPP dari DP" : settings.policyV2From ? "kebijakan Des 2026" : "kebijakan berlaku"}
                   </span>
                 </p>
+                {!legacy && !!settings.policyV3From && policyOrderFor(project, settings) === "V2" && can("adjustBudget") && project.status !== "COMPLETED" && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        !(await uiConfirm(
+                          `Pindahkan ${project.name} ke V3 (seluruh HPP 53% dari DP)?\n\nDP 60% = bahan 43 + labour 10 + prive 7; pelunasan 40% = ops 5 + biaya tetap 10 + kontingensi 5 + profit 20. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
+                        ))
+                      )
+                        return;
+                      const res = migrateProjectPolicy(project.id);
+                      await uiAlert(res.message);
+                    }}
+                    className="shrink-0 px-2.5 py-1 border border-emerald-200 bg-emerald-50 rounded-lg text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Pindah ke V3
+                  </button>
+                )}
                 {legacy && can("adjustBudget") && project.status !== "COMPLETED" && (
                   <button
                     type="button"
