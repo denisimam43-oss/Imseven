@@ -40,3 +40,10 @@ dan sesuaikan lewat ikon pensil di kartu rekening.
 - Hak akses: Owner dan Finance boleh mencatat/mengubah; hanya Owner boleh menghapus; Akuntan hanya melihat.
 - Hapus proyek kini hanya Owner; Finance memakai Arsipkan.
 - **Wajib**: tempel `firestore.rules` terbaru di Firebase Console sebelum dipakai, kalau tidak koleksi baru ditolak server.
+
+## Revisi 31 Des 2026 — Fee Design, DP terpakai, talangan manual, target omzet
+1. **DP sudah terpakai**: proyek utang / DP yang ditandai "terpakai" dihitung sebagai pembayaran klien tetapi tidak menambah saldo rekening dan tidak dialokasikan lagi; hanya pelunasan yang dialokasikan. Tombol manual di daftar proyek untuk proyek lama (membatalkan transfer alokasi DP; jalankan ulang Saldo Pembukaan bila sudah dikonfirmasi di bank).
+2. **Fee Design**: sumber pendapatan baru (tombol "Fee Design"), diakui saat diterima, masuk omzet laba rugi.
+3. **Pengembalian talangan manual**: saat pelunasan, talangan dipilih satu per satu (default tidak ada); talangan punya Jatuh Tempo (opsional, bisa diubah di tab Talangan, ditandai Terlambat). Pengembalian sebagian belum didukung.
+4. **Target omzet Rp500 jt/bulan** di Pengaturan (Strategi Utang & Target) + target biaya 77%.
+5. **Laba rugi per bulan** memuat target omzet: capaian %, selisih, biaya vs target, laba yang dituju; tabel 6 periode terakhir.

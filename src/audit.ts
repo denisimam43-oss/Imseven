@@ -28,6 +28,8 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   LIABILITY: "Kewajiban",
   ASSET: "Aset tetap",
   BUDGET_LOCK: "Lock budget proyek",
+  FEE_DESIGN: "Fee Design",
+  DP_USED: "DP sudah terpakai",
 };
 
 /**

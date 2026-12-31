@@ -36,6 +36,7 @@ export type ModalType =
   | "NEW_EXPENSE"
   | "NEW_TRANSFER"
   | "NEW_SUPPORT"
+  | "NEW_FEE_DESIGN"
   | "CHANGE_PASSWORD";
 
 const inputCls =
@@ -109,6 +110,7 @@ function ModalBody({
     addSupport,
     addTransfer,
     receivePayment,
+    addFeeDesign,
     activeProjects,
     transactions,
     supports,
@@ -137,7 +139,14 @@ function ModalBody({
   const [payType, setPayType] = useState<IncomeType>("DP");
   const [allocate, setAllocate] = useState(true);
   const [withDp, setWithDp] = useState(true);
-  const [settleSupports, setSettleSupports] = useState(true);
+  // Talangan yang dikembalikan dari pelunasan ini: dipilih manual (tidak otomatis)
+  const [returnIds, setReturnIds] = useState<string[]>([]);
+  // DP/termin ini uangnya sudah terpakai (tidak menambah saldo rekening, tidak dialokasikan)
+  const [dpUsedPay, setDpUsedPay] = useState(false);
+  // Jatuh tempo pengembalian talangan
+  const [dueDate, setDueDate] = useState("");
+  // Fee Design
+  const [feeAccount, setFeeAccount] = useState<RekeningType>("REK3");
 
   // Utang project
   const [isDebt, setIsDebt] = useState(false);
@@ -177,8 +186,9 @@ function ModalBody({
     [payProject, transactions],
   );
   const payProjectSupports = payProject ? outstandingSupportFor(supports, payProject.id) : [];
+  const returnSum = payProjectSupports.filter((x) => returnIds.includes(x.id)).reduce((a, x) => a + x.amount, 0);
   const payAnalysis = payProject?.isDebtProject
-    ? analyzeProject(payProject, transactions, supports, shares)
+    ? analyzeProject(payProject, transactions, supports, shares, payType === "PELUNASAN" ? returnSum : 0)
     : undefined;
 
   // Nilai default estimasi utang project dari porsi SOP
@@ -226,6 +236,14 @@ function ModalBody({
     setPayAmount(String(next.remaining));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProjectId]);
+
+  // Proyek utang / DP sudah terpakai: DP atau termin yang dicatat otomatis ditawarkan sebagai "sudah terpakai"
+  useEffect(() => {
+    if (activeModal !== "NEW_PAYMENT") return;
+    setDpUsedPay(!!(payProject && (payProject.isDebtProject || payProject.dpUsed) && payType !== "PELUNASAN" && payType !== "LAINNYA"));
+    setReturnIds([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProjectId, payType]);
 
   // Bukti wajib untuk pembayaran klien dan pengeluaran (bisa dimatikan owner saat mengisi data lama)
   const evidenceOk = (): boolean => {
@@ -306,7 +324,24 @@ function ModalBody({
         incomeType: payType,
         allocate,
         description: notes || undefined,
-        settleSupports: payType === "PELUNASAN" && settleSupports,
+        returnSupportIds: payType === "PELUNASAN" ? returnIds : undefined,
+        dpUsed: dpUsedPay && payType !== "PELUNASAN" && payType !== "LAINNYA",
+        evidenceUrl: evidence.trim() || undefined,
+      });
+      return close();
+    }
+
+    if (activeModal === "NEW_FEE_DESIGN") {
+      const amt = parseNum(value);
+      if (!name.trim()) return void uiAlert("Isi nama klien Fee Design.");
+      if (!amt) return void uiAlert("Nominal Fee Design tidak valid.");
+      if (!evidenceOk()) return;
+      addFeeDesign({
+        clientName: name.trim(),
+        amount: amt,
+        date: ts,
+        account: feeAccount,
+        description: notes.trim() || undefined,
         evidenceUrl: evidence.trim() || undefined,
       });
       return close();
@@ -397,6 +432,7 @@ function ModalBody({
         fromAccount,
         ts,
         supportTarget ? "REK2" : "REK3",
+        dueDate ? fromDateInput(dueDate) : undefined,
       );
     }
     close();
@@ -408,6 +444,7 @@ function ModalBody({
     NEW_EXPENSE: ["Catat Pengeluaran", "Uang keluar dari rekening sesuai pos anggaran."],
     NEW_TRANSFER: ["Transfer Antar Rekening", "Pemindahan dana antar rekening (tidak mengubah total kas)."],
     NEW_SUPPORT: ["Catat Talangan / Subsidi Silang", "Pinjaman modal kerja antar proyek yang wajib dikembalikan."],
+    NEW_FEE_DESIGN: ["Terima Fee Design", "Pendapatan jasa desain. Diakui saat uangnya diterima, terpisah dari proyek produksi."],
     CHANGE_PASSWORD: ["Ubah Kata Sandi", "Perbarui kata sandi akun yang sedang dipakai."],
   };
   const submitLabel: Record<ModalType, string> = {
@@ -416,6 +453,7 @@ function ModalBody({
     NEW_EXPENSE: "Catat Pengeluaran",
     NEW_TRANSFER: "Catat Transfer",
     NEW_SUPPORT: "Simpan Talangan",
+    NEW_FEE_DESIGN: "Catat Fee Design",
     CHANGE_PASSWORD: "Simpan Sandi Baru",
   };
 
@@ -670,17 +708,29 @@ function ModalBody({
               <Field label="Keterangan (Opsional)">
                 <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Contoh: Termin 2 setelah pemasangan kabinet atas" />
               </Field>
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={allocate} onChange={(e) => setAllocate(e.target.checked)} />
-                Buat arahan alokasi ke Rekening HPP Proyek, Operasional, dan Profit (bahan diamankan dulu)
-              </label>
-              {allocate && payProject && payNum > 0 && (
+              {payType !== "PELUNASAN" && payType !== "LAINNYA" && (
+                <label className="flex items-start gap-2 p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-900 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={dpUsedPay} onChange={(e) => setDpUsedPay(e.target.checked)} />
+                  <span>
+                    <b>DP / termin ini sudah terpakai.</b> Dicatat sebagai pembayaran klien (sisa tagihan benar), tetapi tidak menambah
+                    saldo rekening dan tidak dialokasikan. Hanya pelunasan yang dibagi ke rekening.
+                  </span>
+                </label>
+              )}
+              {!(dpUsedPay && payType !== "PELUNASAN" && payType !== "LAINNYA") && (
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={allocate} onChange={(e) => setAllocate(e.target.checked)} />
+                  Buat arahan alokasi ke Rekening HPP Proyek, Operasional, dan Profit (bahan diamankan dulu)
+                </label>
+              )}
+              {allocate && !(dpUsedPay && payType !== "PELUNASAN" && payType !== "LAINNYA") && payProject && payNum > 0 && (
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5">
                   {payAnalysis && (
                     <p className="text-[11px] text-rose-800 leading-relaxed">
-                      <b>Utang project — waterfall:</b> Rekening HPP Proyek diisi dulu {formatRupiah(payAnalysis.need)} (labour{" "}
-                      {formatRupiah(payAnalysis.remLabour)}, kembalikan talangan {formatRupiah(payAnalysis.talanganIn)}, sisa
-                      bahan), baru sisanya ke Rekening Operasional & Profit.
+                      <b>Utang project — hanya pelunasan ini yang dialokasikan (DP sudah terpakai):</b> Rekening HPP Proyek diisi dulu{" "}
+                      {formatRupiah(payAnalysis.need)} (labour {formatRupiah(payAnalysis.remLabour)}, sisa bahan
+                      {returnSum > 0 ? `, kembalikan talangan terpilih ${formatRupiah(returnSum)}` : ", tanpa pengembalian talangan"}),
+                      baru sisanya ke Rekening Operasional & Profit.
                     </p>
                   )}
                   <AllocationPreview
@@ -695,16 +745,30 @@ function ModalBody({
                 </div>
               )}
               {payType === "PELUNASAN" && payProjectSupports.length > 0 && (
-                <label className="flex items-start gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 cursor-pointer">
-                  <input type="checkbox" className="mt-0.5" checked={settleSupports} onChange={(e) => setSettleSupports(e.target.checked)} />
-                  <span>
-                    Kembalikan talangan proyek ini sekaligus (
-                    <span className="font-mono font-bold">
-                      {formatRupiah(payProjectSupports.reduce((s, x) => s + x.amount, 0))}
-                    </span>
-                    )
-                  </span>
-                </label>
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-2">
+                  <p className="font-bold">Talangan proyek ini: pilih yang dikembalikan dari pelunasan ini</p>
+                  <p className="text-[11px] text-amber-800">Tidak ada yang dikembalikan otomatis. Kosongkan bila belum jatuh tempo.</p>
+                  {payProjectSupports.map((x) => {
+                    const late = x.dueDate && x.dueDate < Date.now();
+                    return (
+                      <label key={x.id} className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={returnIds.includes(x.id)}
+                          onChange={(e) => setReturnIds((prev) => (e.target.checked ? [...prev, x.id] : prev.filter((id) => id !== x.id)))}
+                        />
+                        <span className="flex-1">
+                          Kembalikan ke <b>{x.fromProjectName}</b>:{" "}
+                          <span className="font-mono font-bold">{formatRupiah(x.amount)}</span>
+                          <span className="block text-[10px] text-amber-700">
+                            {x.description} · {x.dueDate ? `jatuh tempo ${toDateInput(x.dueDate)}${late ? " (TERLAMBAT)" : ""}` : "jatuh tempo belum diatur"}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
               )}
             </>
           )}
@@ -801,6 +865,33 @@ function ModalBody({
             </>
           )}
 
+          {activeModal === "NEW_FEE_DESIGN" && (
+            <>
+              <Field label="Nama Klien">
+                <input required type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Contoh: Bu Rani - desain dapur" />
+              </Field>
+              <Field label="Nominal Fee Design (Rp)">
+                <input required type="number" value={value} onChange={(e) => setValue(e.target.value)} className={`${inputCls} font-mono`} placeholder="Sesuai mutasi rekening" />
+              </Field>
+              <Field label="Uang Masuk ke Rekening" hint="Default Rekening Operasional. Fee Design tidak memakai pembagian HPP proyek.">
+                <select value={feeAccount} onChange={(e) => setFeeAccount(e.target.value as RekeningType)} className={inputCls}>
+                  {(Object.keys(REKENING_LABEL) as RekeningType[]).map((k) => (
+                    <option key={k} value={k}>{REKENING_LABEL[k]}</option>
+                  ))}
+                </select>
+              </Field>
+              {dateField}
+              {evidenceField}
+              <Field label="Keterangan (Opsional)">
+                <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Contoh: Termin 1 desain 3D" />
+              </Field>
+              <div className="p-3 bg-sky-50 rounded-xl border border-sky-200 text-xs text-sky-900 leading-relaxed">
+                Fee Design masuk sebagai <strong>pendapatan tersendiri</strong> di Laporan Laba Rugi (diakui saat diterima) dan dihitung
+                terhadap target omzet bulanan. Bila klien lanjut ke produksi, catat kontrak produksinya sebagai proyek terpisah.
+              </div>
+            </>
+          )}
+
           {activeModal === "NEW_SUPPORT" && (
             <>
               <Field label="Penerima Talangan">
@@ -873,9 +964,12 @@ function ModalBody({
                 <input required type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Contoh: Beli HPL untuk utang project" />
               </Field>
               {dateField}
+              <Field label="Jatuh Tempo Pengembalian (Opsional)" hint="Kapan talangan ini harus kembali ke sumbernya. Terlambat akan ditandai merah di tab Talangan.">
+                <input type="date" value={dueDate} min={date} onChange={(e) => setDueDate(e.target.value)} className={inputCls} />
+              </Field>
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 leading-relaxed">
-                Talangan dicatat <strong>OUTSTANDING</strong> dan otomatis dikembalikan ke sumbernya saat pelunasan proyek
-                penerima dicatat.
+                Talangan dicatat <strong>OUTSTANDING</strong>. Pengembalian <strong>tidak otomatis</strong>: saat mencatat pelunasan proyek
+                penerima, Anda memilih talangan mana yang dikembalikan, atau menekan Kembalikan di tab Talangan.
               </div>
             </>
           )}

@@ -54,7 +54,7 @@ export const dpTotalPct = (scheme: PaymentScheme) =>
 
 /** Kebijakan DP fokus HPP hanya untuk proyek yang ditandai saat dibuat (bukan utang project). */
 export function policyFor(
-  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject"> & { createdAt?: number; budgetLock?: object; policyRev?: "V3" },
+  project: Pick<Project, "allocPolicy" | "paymentScheme" | "status" | "isDebtProject" | "dpUsed"> & { createdAt?: number; budgetLock?: object; policyRev?: "V3" },
   settings: FinanceSettings,
   scheme: PaymentScheme | undefined = project.paymentScheme,
   forceOn = false,
@@ -67,6 +67,7 @@ export function policyFor(
     dpLabourPct: order === "V1" ? LEGACY_POLICY.dpLabourPct : order === "V3" ? 100 : settings.dpLabourPct ?? 15,
     handedOver: project.status === "COMPLETED",
     order,
+    dpConsumed: !!project.dpUsed,
   };
 }
 

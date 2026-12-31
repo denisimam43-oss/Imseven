@@ -42,6 +42,7 @@ import {
   User,
   Scale,
   Users,
+  Palette,
 } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
 import { FilterPeriod, ROLE_LABEL } from "../types";
@@ -164,18 +165,19 @@ export function Dashboard() {
 
       {/* Menu input: setiap tombol dalam kolom sendiri */}
       <section className="mb-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {([
             { key: "NEW_PROJECT", label: "+ Proyek", hint: "Kontrak & DP baru", Icon: PlusCircle, tone: "text-sky-700 bg-sky-50 border-sky-200" },
             { key: "NEW_PAYMENT", label: "Terima Bayar", hint: "Uang masuk klien", Icon: HandCoins, tone: "text-emerald-700 bg-emerald-50 border-emerald-200" },
             { key: "NEW_EXPENSE", label: "Pengeluaran", hint: "Belanja & biaya", Icon: ArrowDownRight, tone: "text-rose-700 bg-rose-50 border-rose-200" },
             { key: "NEW_TRANSFER", label: "Transfer", hint: "Antar rekening", Icon: Repeat, tone: "text-indigo-700 bg-indigo-50 border-indigo-200" },
             { key: "NEW_SUPPORT", label: "Talangan", hint: "Pinjam antar proyek", Icon: ArrowLeftRight, tone: "text-amber-700 bg-amber-50 border-amber-200" },
+            { key: "NEW_FEE_DESIGN", label: "Fee Design", hint: "Pendapatan jasa desain", Icon: Palette, tone: "text-violet-700 bg-violet-50 border-violet-200" },
           ] as const).map(({ key, label, hint, Icon, tone }) => (
             <button
               key={key}
               onClick={() => openModal(key)}
-              className={cn(key === "NEW_SUPPORT" && "col-span-2 sm:col-span-1", "group flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 transition-all text-left")}
+              className={cn(key === "NEW_FEE_DESIGN" && "col-span-2 sm:col-span-1", "group flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 transition-all text-left")}
             >
               <span className={cn("w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl border flex items-center justify-center", tone)}>
                 <Icon size={19} />

@@ -17,6 +17,7 @@ import {
   Lock,
   Download,
   FileSpreadsheet,
+  WalletMinimal,
 } from "lucide-react";
 import {
   CATEGORY_LABEL,
@@ -49,6 +50,7 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
     archiveProject,
     deleteProject,
     setProjectPlan,
+    markDpUsed,
     isLocked,
     can,
   } = useFinance();
@@ -166,6 +168,11 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
                         Utang Project
                       </span>
                     )}
+                    {project.dpUsed && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border bg-slate-100 text-slate-600 border-slate-300">
+                        DP sudah terpakai
+                      </span>
+                    )}
                     {debt > 0 && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
                         <AlertTriangle size={11} />
@@ -256,6 +263,24 @@ export function ProjectList({ onPayment }: { onPayment: (projectId: string) => v
                       title="Ubah Rencana (kategori, skema, tanggal serah terima)"
                     >
                       <CalendarClock size={16} />
+                    </button>
+                  )}
+                  {!project.archived && !project.dpUsed && s.received > 0 && can("adjustBudget") && (
+                    <button
+                      onClick={async () => {
+                        if (
+                          !(await uiConfirm(
+                            `Tandai DP "${project.name}" sudah terpakai?\n\nDP tetap dihitung sebagai pembayaran klien (sisa tagihan tidak berubah), tetapi tidak lagi dihitung sebagai saldo rekening dan alokasinya dibatalkan. Ke depan hanya pelunasan yang dialokasikan.\n\nSetelah ini cocokkan saldo rekening dengan bank (Saldo Pembukaan).`,
+                          ))
+                        )
+                          return;
+                        const r = markDpUsed(project.id);
+                        void uiAlert(r.message);
+                      }}
+                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                      title="Tandai DP sudah terpakai (hanya pelunasan yang dialokasikan)"
+                    >
+                      <WalletMinimal size={16} />
                     </button>
                   )}
                   {!project.archived && s.outstanding > 0 && (

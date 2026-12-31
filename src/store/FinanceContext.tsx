@@ -105,8 +105,18 @@ export interface PaymentInput {
   incomeType: IncomeType;
   allocate: boolean; // langsung pindahkan dari Rek 1 ke Rek 2/3/4 sesuai SOP
   description?: string;
-  settleSupports?: boolean; // kembalikan talangan proyek ini sekaligus
+  returnSupportIds?: string[]; // talangan yang dikembalikan dari pembayaran ini (dipilih manual, tidak otomatis)
+  dpUsed?: boolean; // DP/termin ini uangnya sudah terpakai: dicatat sebagai pembayaran klien, tanpa menambah saldo dan tanpa alokasi
   evidenceUrl?: string; // link bukti transfer klien
+}
+
+export interface FeeDesignInput {
+  clientName: string;
+  amount: number;
+  date: number;
+  account: RekeningType; // rekening tempat uang diterima (default Rekening Operasional)
+  description?: string;
+  evidenceUrl?: string;
 }
 
 export interface DebtProjectInput {
@@ -194,6 +204,10 @@ interface FinanceState {
   setDebtStatus: (projectId: string, isDebt: boolean, remainingFund?: number) => void;
   fundFromRecovery: (projectId: string, amount: number) => void;
   receivePayment: (input: PaymentInput) => void;
+  addFeeDesign: (input: FeeDesignInput) => void;
+  // Tandai DP proyek sudah terpakai: DP tidak lagi dihitung sebagai saldo rekening dan alokasinya dibatalkan.
+  markDpUsed: (projectId: string) => { ok: boolean; message: string };
+  setSupportDue: (supportId: string, dueDate: number | undefined) => void;
   completeProject: (projectId: string, date: number) => void;
   reopenProject: (projectId: string) => void;
   archiveProject: (projectId: string, archived: boolean) => void;
@@ -235,6 +249,7 @@ interface FinanceState {
     account?: RekeningType,
     date?: number,
     toAccount?: RekeningType,
+    dueDate?: number,
   ) => void;
   settleSupport: (supportId: string, date?: number) => void;
   deleteSupport: (supportId: string) => void;
@@ -544,10 +559,18 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       account: "REK1",
       evidenceUrl: input.evidenceUrl?.trim() || undefined,
     };
+    // DP yang sudah terpakai: hanya tercatat sebagai pembayaran klien (sisa tagihan benar), tanpa saldo dan tanpa alokasi
+    if (input.dpUsed && input.incomeType !== "PELUNASAN") return [{ ...income, dpUsed: true }];
     if (!input.allocate) return [income];
-    // Utang project: pelunasan mengisi kebutuhan proyeknya dulu (waterfall)
+    // Utang project: pelunasan mengisi kebutuhan proyeknya dulu (waterfall).
+    // Pengembalian talangan hanya dihitung untuk talangan yang dipilih (tidak otomatis).
+    const returned = (input.returnSupportIds || []).length
+      ? outstandingSupportFor(supports, project.id)
+          .filter((x) => (input.returnSupportIds || []).includes(x.id))
+          .reduce((a, x) => a + x.amount, 0)
+      : 0;
     const debtNeed = project.isDebtProject
-      ? analyzeProject(project, existing, supports, settings.shares).need
+      ? analyzeProject(project, existing, supports, settings.shares, returned).need
       : undefined;
     const alreadyReceived = existing
       .filter((t) => t.projectId === project.id && isRealIncome(t))
@@ -606,6 +629,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       newProject.expectedSettlementAt = debtInput.expectedSettlementAt;
       newProject.fundAdjustment =
         debtInput.spentMaterial + debtInput.spentLabour + debtInput.remainingFund;
+      newProject.dpUsed = true; // DP proyek utang sudah terpakai: hanya pelunasan yang dialokasikan
     }
     setProjects((prev) => [newProject, ...prev]);
 
@@ -621,6 +645,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         expenseAccount: "REK1",
         expenseCategory: category,
         projectId: newProject.id,
+        dpUsed: true, // dulu dibayar dari DP yang sudah terpakai: dihitung biaya proyek, tidak mengubah saldo rekening
       });
       if (debtInput.spentMaterial > 0)
         opening.push(mk(debtInput.spentMaterial, "HPP - Biaya Bahan Baku", "Bahan"));
@@ -630,7 +655,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setTransactions((prev) => {
       const pay =
         firstPayment && firstPayment.amount > 0
-          ? buildPayment(newProject, debtInput ? { ...firstPayment, allocate: false } : firstPayment, prev)
+          ? buildPayment(newProject, debtInput ? { ...firstPayment, allocate: false, dpUsed: true } : firstPayment, prev)
           : [];
       return [...pay, ...opening, ...prev];
     });
@@ -829,8 +854,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       after: { amount: input.amount, incomeType: input.incomeType, date: input.date, allocate: input.allocate },
     });
     let extra: Transaction[] = [];
-    if (input.settleSupports) {
-      const outstanding = outstandingSupportFor(supports, project.id);
+    const pickedIds = new Set(input.returnSupportIds || []);
+    if (pickedIds.size > 0) {
+      const outstanding = outstandingSupportFor(supports, project.id).filter((x) => pickedIds.has(x.id));
       if (outstanding.length > 0) {
         const ids = new Set(outstanding.map((s) => s.id));
         setSupports((prev) =>
@@ -839,7 +865,72 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         extra = outstanding.flatMap((s) => settleSupportTx(s, input.date));
       }
     }
+    // DP/termin yang ditandai terpakai: proyek ditandai juga, supaya kontrol anggaran tidak menganggap DP itu masih ada
+    if (input.dpUsed && input.incomeType !== "PELUNASAN" && !project.dpUsed) {
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, dpUsed: true } : p)));
+    }
     setTransactions((prev) => [...buildPayment(project, input, prev), ...extra, ...prev]);
+  };
+
+  const addFeeDesign: FinanceState["addFeeDesign"] = (input) => {
+    if (isLocked(input.date) || input.amount <= 0) return;
+    const name = input.clientName.trim();
+    logAudit("FEE_DESIGN", `Fee Design ${formatRupiah(input.amount)}${name ? ` - ${name}` : ""}`, {
+      after: { client: name, amount: input.amount, date: input.date, account: input.account },
+    });
+    const tx: Transaction = {
+      id: generateId(),
+      date: input.date,
+      createdAt: Date.now(),
+      description: input.description?.trim() || `Fee Design${name ? ` - ${name}` : ""}`,
+      type: "INCOME",
+      amount: input.amount,
+      incomeType: "FEE_DESIGN",
+      account: input.account,
+      clientName: name || undefined,
+      evidenceUrl: input.evidenceUrl?.trim() || undefined,
+    };
+    setTransactions((prev) => [tx, ...prev]);
+  };
+
+  const markDpUsed: FinanceState["markDpUsed"] = (projectId) => {
+    if (!can("adjustBudget")) return { ok: false, message: ACTION_DENIED.adjustBudget };
+    const project = projects.find((p) => p.id === projectId);
+    if (!project) return { ok: false, message: "Proyek tidak ditemukan." };
+    const dps = transactions.filter(
+      (t) => t.projectId === projectId && isRealIncome(t) && t.incomeType !== "PELUNASAN" && t.incomeType !== "PELUNASAN_40" && !t.dpUsed,
+    );
+    if (dps.some((t) => isLocked(t.date))) return { ok: false, message: "Ada DP di periode yang sudah tutup buku. Buka kembali periodenya dulu." };
+    if (dps.length === 0 && project.dpUsed) return { ok: false, message: "DP proyek ini sudah ditandai terpakai." };
+    const ids = new Set(dps.map((t) => t.id));
+    const now = Date.now();
+    logAudit("DP_USED", `DP sudah terpakai: ${project.name} (${formatRupiah(dps.reduce((a, t) => a + t.amount, 0))})`, {
+      target: projectId,
+      before: { dp: dps.map((t) => t.amount) },
+      after: { dpUsed: true },
+    });
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, dpUsed: true } : p)));
+    setTransactions((prev) =>
+      prev.map((t) => {
+        if (ids.has(t.id)) return { ...t, dpUsed: true };
+        // Alokasi dari DP itu dibatalkan (bukan dihapus), karena uangnya sudah terpakai
+        if (t.type === "TRANSFER" && t.parentId && ids.has(t.parentId) && !t.voided)
+          return { ...t, voided: true, voidReason: "DP sudah terpakai: alokasi dibatalkan", voidedBy: actor.name, voidedAt: now };
+        return t;
+      }),
+    );
+    return { ok: true, message: `DP ${project.name} ditandai sudah terpakai. Cocokkan saldo rekening dengan bank (Saldo Pembukaan) bila perlu.` };
+  };
+
+  const setSupportDue: FinanceState["setSupportDue"] = (supportId, dueDate) => {
+    const sup = supports.find((s) => s.id === supportId);
+    if (!sup) return;
+    logAudit("SUPPORT", `Jatuh tempo talangan ${sup.fromProjectName} → ${sup.toProjectName}: ${dueDate ? new Date(dueDate).toLocaleDateString("id-ID") : "dihapus"}`, {
+      target: supportId,
+      before: { dueDate: sup.dueDate },
+      after: { dueDate },
+    });
+    setSupports((prev) => prev.map((s) => (s.id === supportId ? { ...s, dueDate } : s)));
   };
 
   const completeProject: FinanceState["completeProject"] = (projectId, date) => {
@@ -1050,6 +1141,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     account = "REK2",
     date = Date.now(),
     toAccount,
+    dueDate,
   ) => {
     if (isLocked(date)) return;
     logAudit("SUPPORT", `Talangan ${formatRupiah(amount)}: ${fromProjectName} → ${toProjectName}`, {
@@ -1069,6 +1161,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       status: "OUTSTANDING",
       account,
       toAccount: destAccount,
+      ...(dueDate ? { dueDate } : {}),
     };
     // Talangan antarproyek di Rek 2 hanya memindah "jatah" (saldo rekening tetap);
     // talangan dari Rek 3/Rek 4 benar-benar memindahkan uang ke Rek 2.
@@ -1613,6 +1706,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         addExpense,
         addTransfer,
         addSupport,
+        addFeeDesign,
+        markDpUsed,
+        setSupportDue,
         settleSupport,
         deleteSupport,
         liabilities,

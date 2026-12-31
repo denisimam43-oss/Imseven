@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useFinance } from "../store/FinanceContext";
 import { formatRupiah, cn } from "../utils";
 import { Target, Settings2, CheckCircle, AlertCircle } from "lucide-react";
-import { accountShares, inflowTo, isRealIncome } from "../finance";
+import { accountShares, computeProfitLoss, inflowTo, isFeeDesign, isRealIncome } from "../finance";
 import { inPeriod, fmtDay } from "../calendar";
 import { computePeriodRecap } from "../plan";
 
@@ -36,16 +36,20 @@ export function TargetsAndProgress() {
     recoveryMonths: String(settings.recoveryMonths),
     slotValue: String(settings.slotValue),
     slotsPerPeriod: String(settings.slotsPerPeriod),
+    monthlyRevenueTarget: String(settings.monthlyRevenueTarget || ""),
+    targetCostPct: String(settings.targetCostPct ?? 77),
   });
   const s = settings.shares;
 
   const month = useMemo(() => {
     const tx = transactions.filter((t) => inPeriod(cp, t.date));
     const cashIn = tx.filter(isRealIncome).reduce((x, t) => x + t.amount, 0);
-    const rek3In = inflowTo(tx, "REK3");
+    // Fee Design yang masuk Rekening Operasional bukan hasil pembagian proyek, jadi tidak ikut diskalakan
+    const feeRek3 = tx.filter((t) => isFeeDesign(t) && (t.account || "REK1") === "REK3").reduce((x, t) => x + t.amount, 0);
+    const rek3In = inflowTo(tx, "REK3") - feeRek3;
     const p = accountShares(s);
     const rek3Pct = p.REK3 * 100 || 1;
-    const fixedCovered = (rek3In * (s.expense + s.ops)) / rek3Pct;
+    const fixedCovered = (rek3In * (s.expense + s.ops)) / rek3Pct + feeRek3;
     return { cashIn, fixedCovered };
   }, [transactions, s, cp]);
   const recap = useMemo(
@@ -53,6 +57,11 @@ export function TargetsAndProgress() {
     [cp, projects, transactions, settings],
   );
   const dealPct = mt.totalTarget > 0 ? (recap.dealValue / mt.totalTarget) * 100 : 0;
+  const recognized = useMemo(
+    () => computeProfitLoss(projects, transactions, (ts) => inPeriod(cp, ts)),
+    [projects, transactions, cp],
+  );
+  const recognizedPct = mt.totalTarget > 0 ? (recognized.revenue / mt.totalTarget) * 100 : 0;
 
   const salesPct = mt.totalTarget > 0 ? (month.cashIn / mt.totalTarget) * 100 : 0;
   const fixedPct = mt.fixedNeed > 0 ? (month.fixedCovered / mt.fixedNeed) * 100 : 0;
@@ -65,6 +74,8 @@ export function TargetsAndProgress() {
       recoveryMonths: Math.max(1, Number(form.recoveryMonths) || 1),
       slotValue: Number(form.slotValue) || settings.slotValue,
       slotsPerPeriod: Math.max(1, Number(form.slotsPerPeriod) || settings.slotsPerPeriod),
+      monthlyRevenueTarget: Math.max(0, Number(form.monthlyRevenueTarget) || 0),
+      targetCostPct: Math.min(100, Math.max(0, Number(form.targetCostPct) || 0)),
     });
     setEditing(false);
   };
@@ -104,6 +115,8 @@ export function TargetsAndProgress() {
               ["recoveryMonths", "Target lubang lunas (bulan)"],
               ["slotValue", "Nilai 1 slot (Rp)"],
               ["slotsPerPeriod", "Kapasitas slot / periode penuh"],
+              ["monthlyRevenueTarget", "Target omzet / bulan (Rp)"],
+              ["targetCostPct", "Target total biaya (% omzet)"],
             ] as const
           ).map(([key, label]) => (
             <label key={key}>
@@ -147,8 +160,12 @@ export function TargetsAndProgress() {
           )}
           <Line label="Batas minimum (impas + cicilan lubang)" value={formatRupiah(mt.minimumTarget)} bold />
           <Line
-            label={`TARGET PERIODE (${mt.capacitySlots} slot)`}
-            sub={`${cp.workdays} dari ${settings.baseWorkdays} hari kerja × ${settings.slotsPerPeriod} slot penuh`}
+            label={mt.revenueTarget > 0 ? "TARGET OMZET BULANAN (acuan)" : `TARGET PERIODE (${mt.capacitySlots} slot)`}
+            sub={
+              mt.revenueTarget > 0
+                ? `Dari pengaturan. Kapasitas produksi periode ini ${mt.capacitySlots} slot = ${formatRupiah(mt.capacityTarget)}. Total biaya ditargetkan ${settings.targetCostPct}% omzet.`
+                : `${cp.workdays} dari ${settings.baseWorkdays} hari kerja × ${settings.slotsPerPeriod} slot penuh`
+            }
             value={formatRupiah(mt.totalTarget)}
             bold
           />
@@ -178,6 +195,20 @@ export function TargetsAndProgress() {
             <Bar pct={dealPct} done={dealPct >= 100} />
             <p className="text-[11px] mt-1.5 text-slate-500">
               {recap.deals.length} proyek baru. Nilai kontrak dihitung penuh pada periode DP masuk.
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between items-baseline text-xs mb-1.5">
+              <span className="font-bold text-slate-700">Omzet diakui periode ini (serah terima + Fee Design)</span>
+              <span className="font-mono">
+                <b>{formatRupiah(recognized.revenue)}</b> <span className="text-slate-400">/ {formatRupiah(mt.totalTarget)}</span>
+              </span>
+            </div>
+            <Bar pct={recognizedPct} done={recognizedPct >= 100} />
+            <p className="text-[11px] mt-1.5 text-slate-500">
+              {recognized.completedCount} proyek serah terima
+              {recognized.feeDesign > 0 ? ` + Fee Design ${formatRupiah(recognized.feeDesign)}` : ""}.{" "}
+              {recognizedPct >= 100 ? "Target tercapai." : `Kurang ${formatRupiah(Math.max(0, mt.totalTarget - recognized.revenue))} (${recognizedPct.toFixed(0)}%).`}
             </p>
           </div>
           <div>

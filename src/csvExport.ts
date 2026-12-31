@@ -346,6 +346,7 @@ export function generateSupportsCsv(
     "Tanggal Lunas / Dikembalikan",
     "Rekening Sumber",
     "Keterangan / Keperluan",
+    "Jatuh Tempo",
   ];
 
   const rows: string[] = [formatCsvRow(headers, d)];
@@ -363,6 +364,7 @@ export function generateSupportsCsv(
           s.returnedAt ? formatDate(s.returnedAt, "dd/MM/yyyy HH:mm") : "-",
           s.account || "REK2",
           s.description || "-",
+          s.dueDate ? formatDate(s.dueDate, "dd/MM/yyyy") : "-",
         ],
         d,
       ),
@@ -454,7 +456,9 @@ export function generateComprehensiveReportCsv(
   // SECTION 1: RINGKASAN EKSEKUTIF LABA RUGI & POSISI KEUANGAN
   lines.push(formatCsvRow(["--- 1. RINGKASAN LABA RUGI & POSISI KEUANGAN ---"], d));
   lines.push(formatCsvRow(["Indikator Keuangan", "Nilai (IDR)", "Keterangan"], d));
-  lines.push(formatCsvRow(["Pendapatan Proyek (Revenue)", pl.revenue, `${pl.completedCount} proyek serah terima di periode`], d));
+  lines.push(formatCsvRow(["Pendapatan Proyek (Revenue)", pl.projectRevenue, `${pl.completedCount} proyek serah terima di periode`], d));
+  lines.push(formatCsvRow(["Pendapatan Fee Design", pl.feeDesign, "Jasa desain, diakui saat uang diterima"], d));
+  lines.push(formatCsvRow(["Total Pendapatan (Omzet Diakui)", pl.revenue, `Target omzet bulanan ${settings.monthlyRevenueTarget}`], d));
   lines.push(formatCsvRow(["HPP & Beban Proyek", -pl.projectCost, "Biaya bahan & labour proyek serah terima"], d));
   lines.push(formatCsvRow(["Laba Kotor (Gross Profit)", pl.grossProfit, "Pendapatan dikurangi HPP proyek serah terima"], d));
   lines.push(formatCsvRow(["Biaya Operasional & Umum (OpEx)", -pl.opex, "Beban operasional non-proyek pada periode"], d));
