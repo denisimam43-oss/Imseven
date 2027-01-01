@@ -30,11 +30,18 @@ export function isHpp(t: Transaction): boolean {
   return isRealExpense(t) && isHppCategory(t.expenseCategory);
 }
 
+/** Pendapatan Fee Design: jasa desain, bukan pembayaran proyek produksi. */
+export function isFeeDesign(t: Transaction): boolean {
+  return isRealIncome(t) && t.incomeType === "FEE_DESIGN";
+}
+
 // ---------- Saldo rekening ----------
 
 /** Efek satu transaksi terhadap saldo tiap rekening. */
 export function accountEffects(t: Transaction): Partial<Record<RekeningType, number>> {
   if (t.pending) return {}; // arahan transfer yang belum dikerjakan
+  // DP yang sudah terpakai (dan pengeluaran yang dulu dibayar dari DP itu): tercatat di proyek, bukan uang yang ada di rekening
+  if (t.dpUsed && (t.type === "INCOME" || t.type === "EXPENSE")) return {};
   if (t.type === "INCOME") return { [t.account || "REK1"]: t.amount };
   if (t.type === "EXPENSE") return { [t.expenseAccount || "REK1"]: -t.amount };
   if (t.type === "TRANSFER" && t.fromAccount && t.toAccount) {
@@ -102,7 +109,7 @@ export function buildOpeningTransactions(
 /** Total yang masuk ke sebuah rekening (uang masuk langsung + transfer masuk), tanpa penyesuaian. */
 export function inflowTo(transactions: Transaction[], account: RekeningType): number {
   return transactions.reduce((sum, t) => {
-    if (t.isAdjustment || t.supportId) return sum;
+    if (t.isAdjustment || t.supportId || t.dpUsed) return sum;
     if (t.type === "INCOME" && (t.account || "REK1") === account) return sum + t.amount;
     if (t.type === "TRANSFER" && t.toAccount === account && t.fromAccount !== account)
       return sum + t.amount;
@@ -236,6 +243,7 @@ export interface DpPolicy {
   dpPct: number; // total DP (semua DP) dalam % nilai kontrak
   dpLabourPct: number; // % dari total labour yang dibayar dari DP
   handedOver: boolean; // sudah serah terima -> profit boleh masuk Rek 4
+  dpConsumed?: boolean; // DP sudah terpakai: pos tahap DP tidak diisi ulang, uang masuk setelah DP hanya mengisi pos pelunasan
   order?: "V1" | "V2" | "V3"; // V2 = kebijakan Des 2026 (biaya tetap & kontingensi dari pelunasan); V3 = seluruh HPP dari DP
 }
 
@@ -324,9 +332,14 @@ export function policyBuckets(contract: number, shares: AllocationShares, pol: D
 
 /** Isi tiap bucket dari total uang masuk kumulatif sebuah proyek. */
 export function policyFill(contract: number, shares: AllocationShares, pol: DpPolicy, received: number) {
+  const buckets = policyBuckets(contract, shares, pol);
+  // DP sudah terpakai: uang masuk sebesar total tahap DP dianggap sudah habis dipakai, sisanya baru mengisi pos pelunasan.
+  const dpStage = pol.dpConsumed ? buckets.filter((b) => b.stage === "DP").reduce((a, b) => a + b.amount, 0) : 0;
+  const eff = Math.max(0, received - dpStage);
   let start = 0;
-  return policyBuckets(contract, shares, pol).map((b) => {
-    const filled = Math.max(0, Math.min(received, start + b.amount) - start);
+  return buckets.map((b) => {
+    if (pol.dpConsumed && b.stage === "DP") return { ...b, filled: 0 };
+    const filled = Math.max(0, Math.min(eff, start + b.amount) - start);
     start += b.amount;
     return { ...b, filled };
   });
@@ -593,7 +606,9 @@ export const isOwnerWithdrawal = (t: Transaction) => isOwnerCategory(t.expenseCa
 export const isTaxReserve = (t: Transaction) => isReserveCategory(t.expenseCategory);
 
 export interface ProfitLoss {
-  revenue: number; // nilai kontrak proyek yang serah terima di periode
+  revenue: number; // pendapatan diakui di periode: proyek serah terima + Fee Design
+  projectRevenue: number; // nilai kontrak proyek yang serah terima di periode
+  feeDesign: number; // Fee Design yang diterima di periode (diakui saat diterima)
   projectCost: number; // seluruh biaya proyek-proyek tsb (kapan pun dikeluarkan)
   grossProfit: number;
   opex: number; // biaya non-proyek di periode (tanpa prive/dividen dan cadangan pajak)
@@ -613,7 +628,9 @@ export function computeProfitLoss(
     (p) => p.status === "COMPLETED" && p.completedAt && inPeriod(p.completedAt),
   );
   const ids = new Set(completed.map((p) => p.id));
-  const revenue = completed.reduce((s, p) => s + p.totalValue, 0);
+  const projectRevenue = completed.reduce((s, p) => s + p.totalValue, 0);
+  const feeDesign = allTransactions.filter((t) => isFeeDesign(t) && inPeriod(t.date)).reduce((s, t) => s + t.amount, 0);
+  const revenue = projectRevenue + feeDesign;
   const projectCost = allTransactions
     .filter((t) => isRealExpense(t) && !isTaxReserve(t) && !isOwnerWithdrawal(t) && t.projectId && ids.has(t.projectId))
     .reduce((s, t) => s + t.amount, 0);
@@ -632,6 +649,8 @@ export function computeProfitLoss(
   const grossProfit = revenue - projectCost;
   return {
     revenue,
+    projectRevenue,
+    feeDesign,
     projectCost,
     grossProfit,
     opex,
@@ -825,6 +844,8 @@ export function analyzeProject(
   transactions: Transaction[],
   supports: ProjectSupport[],
   baseShares: AllocationShares,
+  /** Talangan yang dikembalikan dari pelunasan ini (dipilih manual). Kosong = semua talangan yang masih berjalan. */
+  returnTalangan?: number,
 ): DebtAnalysis {
   const shares = sharesFor(project, baseShares);
   const tx = transactions.filter((t) => t.projectId === project.id);
@@ -844,7 +865,7 @@ export function analyzeProject(
     .filter((s) => s.fromProjectId === project.id && s.status === "OUTSTANDING")
     .reduce((s, x) => s + x.amount, 0);
   const fund = projectFund(project, transactions);
-  const need = Math.max(0, remMaterial + remLabour + talanganIn - talanganOut - fund);
+  const need = Math.max(0, remMaterial + remLabour + (returnTalangan ?? talanganIn) - talanganOut - fund);
   const coverage = outstanding - need;
   const hole = Math.max(0, -coverage);
   const materialGap = Math.max(0, remMaterial - Math.max(0, fund));
@@ -913,7 +934,8 @@ export interface MarketTarget {
   minimumTarget: number; // impas + cicilan lubang
   capacityTarget: number; // target periode dari kapasitas slot & hari kerja
   capacitySlots: number;
-  totalTarget: number; // target yang dikejar = target kapasitas
+  revenueTarget: number; // target omzet bulanan dari pengaturan (0 = tidak diatur)
+  totalTarget: number; // target yang dikejar = target omzet pengaturan, atau target kapasitas bila belum diatur
   belowMinimum: boolean; // kapasitas periode ini di bawah kebutuhan minimum
   avgProjectValue: number;
   projectsNeeded: number;
@@ -935,6 +957,8 @@ export function computeMarketTarget(
   const real = projects.filter((p) => !p.archived && p.totalValue > 0);
   const autoAvg = real.length ? real.reduce((x, p) => x + p.totalValue, 0) / real.length : 0;
   const avgProjectValue = settings.avgProjectValue || autoAvg || settings.slotValue;
+  const revenueTarget = Math.max(0, settings.monthlyRevenueTarget || 0);
+  const totalTarget = revenueTarget > 0 ? revenueTarget : capacity.target;
   return {
     fixedNeed,
     coverPct,
@@ -944,10 +968,11 @@ export function computeMarketTarget(
     minimumTarget,
     capacityTarget: capacity.target,
     capacitySlots: capacity.slots,
-    totalTarget: capacity.target,
-    belowMinimum: capacity.target < minimumTarget,
+    revenueTarget,
+    totalTarget,
+    belowMinimum: totalTarget < minimumTarget,
     avgProjectValue,
-    projectsNeeded: avgProjectValue > 0 ? Math.ceil(capacity.target / avgProjectValue) : 0,
+    projectsNeeded: avgProjectValue > 0 ? Math.ceil(totalTarget / avgProjectValue) : 0,
   };
 }
 
@@ -974,4 +999,39 @@ export function rek3DeficitShares(projects: Project[], transactions: Transaction
     if (part > 0) out.set(x.id, part);
   });
   return out;
+}
+
+
+// ---------- Laba rugi per bulan terhadap target omzet ----------
+
+export interface MonthlyPL {
+  key: string; // "2026-12"
+  label: string; // "Des 2026"
+  pl: ProfitLoss;
+  target: number; // target omzet bulan itu
+  achievedPct: number; // omzet diakui / target
+  gap: number; // target - omzet (positif = kurang)
+  costPct: number; // (HPP + biaya operasional) / omzet, dalam persen
+  targetProfit: number; // laba bersih yang dituju bila biaya sesuai target
+}
+
+/** Laba rugi satu periode dibandingkan dengan target omzet dan target biaya dari pengaturan. */
+export function withTarget(
+  key: string,
+  label: string,
+  pl: ProfitLoss,
+  settings: Pick<FinanceSettings, "monthlyRevenueTarget" | "targetCostPct">,
+  months = 1,
+): MonthlyPL {
+  const target = Math.max(0, settings.monthlyRevenueTarget || 0) * months;
+  return {
+    key,
+    label,
+    pl,
+    target,
+    achievedPct: target > 0 ? (pl.revenue / target) * 100 : 0,
+    gap: target - pl.revenue,
+    costPct: pl.revenue > 0 ? ((pl.projectCost + pl.opex) / pl.revenue) * 100 : 0,
+    targetProfit: Math.round((target * (100 - (settings.targetCostPct ?? 77))) / 100),
+  };
 }

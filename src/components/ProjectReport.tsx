@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
 import { useFinance } from "../store/FinanceContext";
 import { formatRupiah, cn } from "../utils";
-import { computeBalanceSheet, computeProfitLoss, summarizeProject } from "../finance";
+import { computeBalanceSheet, computeProfitLoss, summarizeProject, withTarget } from "../finance";
+import { inPeriod, periodInfo } from "../calendar";
 import { Download } from "lucide-react";
 import { downloadCsv, generateProjectsCsv } from "../csvExport";
 
@@ -36,9 +37,39 @@ function Row({ label, value, bold, neg, hint }: { label: string; value: number; 
 }
 
 export function ProjectReport() {
-  const { projects, transactions, supports, isInPeriod, filterPeriod } = useFinance();
+  const { projects, transactions, supports, isInPeriod, filterPeriod, settings, currentPeriod } = useFinance();
 
   const pl = useMemo(() => computeProfitLoss(projects, transactions, isInPeriod), [projects, transactions, isInPeriod]);
+  // Jumlah "bulan target" pada filter yang dipilih (target omzet ditetapkan per bulan)
+  const monthsInFilter: Record<string, number> = {
+    THIS_CUTOFF: 1,
+    LAST_CUTOFF: 1,
+    THIS_MONTH: 1,
+    "7_DAYS": 7 / 30,
+    "6_MONTHS": 6,
+    THIS_YEAR: new Date().getMonth() + 1,
+  };
+  const tgt = useMemo(
+    () => withTarget("filter", PERIOD_LABEL[filterPeriod], pl, settings, monthsInFilter[filterPeriod] ?? 1),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pl, settings, filterPeriod],
+  );
+  // Laba rugi 6 periode cut-off terakhir terhadap target omzet bulanan
+  const monthly = useMemo(() => {
+    const out = [];
+    for (let i = 5; i >= 0; i--) {
+      let y = currentPeriod.year;
+      let m = currentPeriod.month - i;
+      while (m < 1) {
+        m += 12;
+        y -= 1;
+      }
+      const per = periodInfo(y, m);
+      const mpl = computeProfitLoss(projects, transactions, (ts) => inPeriod(per, ts));
+      out.push(withTarget(per.key, per.label, mpl, settings, 1));
+    }
+    return out;
+  }, [projects, transactions, settings, currentPeriod]);
   const bs = useMemo(() => computeBalanceSheet(projects, transactions), [projects, transactions]);
   const visible = projects.filter((p) => !p.archived);
 
@@ -55,7 +86,9 @@ export function ProjectReport() {
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
               Laba Rugi • {PERIOD_LABEL[filterPeriod]}
             </p>
-            <Row label="Pendapatan proyek" value={pl.revenue} hint={`${pl.completedCount} proyek serah terima di periode ini`} />
+            <Row label="Pendapatan proyek" value={pl.projectRevenue} hint={`${pl.completedCount} proyek serah terima di periode ini`} />
+            <Row label="Pendapatan Fee Design" value={pl.feeDesign} hint="Jasa desain, diakui saat uang diterima" />
+            <Row label="Total pendapatan (omzet diakui)" value={pl.revenue} bold />
             <Row label="HPP & biaya proyek" value={pl.projectCost} neg />
             <Row label="Laba kotor" value={pl.grossProfit} bold />
             <Row label="Biaya operasional & umum" value={pl.opex} neg hint="Pengeluaran yang tidak ditautkan ke proyek" />
@@ -63,6 +96,25 @@ export function ProjectReport() {
             <Row label="Prive & dividen pemilik" value={pl.ownerDraw} neg hint="Pengambilan pemilik, bukan beban usaha" />
             <Row label="Cadangan pajak" value={pl.taxReserve} neg hint="Disisihkan, bukan beban usaha" />
             <Row label="Laba ditahan" value={pl.retained} bold />
+            {tgt.target > 0 && (
+              <div className="mt-3 pt-3 border-t border-slate-200">
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Terhadap target omzet</p>
+                <Row label="Target omzet" value={tgt.target} hint={`Rp${(settings.monthlyRevenueTarget / 1000000).toLocaleString("id-ID")} jt per bulan`} />
+                <Row
+                  label={tgt.gap > 0 ? "Kurang dari target" : "Melebihi target"}
+                  value={Math.abs(tgt.gap)}
+                  neg={tgt.gap > 0}
+                  hint={`Tercapai ${tgt.achievedPct.toFixed(0)}% dari target`}
+                />
+                <Row
+                  label={`Biaya terhadap omzet (target ${settings.targetCostPct}%)`}
+                  value={pl.projectCost + pl.opex}
+                  neg
+                  hint={`${tgt.costPct.toFixed(0)}% dari omzet diakui`}
+                />
+                <Row label="Laba bersih yang dituju (omzet target)" value={tgt.targetProfit} hint={`${100 - settings.targetCostPct}% dari target omzet`} />
+              </div>
+            )}
           </div>
 
           <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/50">
@@ -76,6 +128,57 @@ export function ProjectReport() {
           </div>
         </div>
       </div>
+
+      {settings.monthlyRevenueTarget > 0 && (
+        <div className="px-6 pb-6">
+          <h5 className="font-bold text-slate-800 text-sm mb-1">Laba Rugi per Bulan terhadap Target Omzet</h5>
+          <p className="text-[11px] text-slate-500 font-medium mb-3">
+            6 periode cut-off terakhir (tanggal 26 sampai 25). Omzet diakui = proyek serah terima + Fee Design.
+          </p>
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                <tr className="border-b border-slate-100">
+                  <th className="px-4 py-3">Periode</th>
+                  <th className="px-4 py-3 text-right">Omzet diakui</th>
+                  <th className="px-4 py-3 text-right">Target</th>
+                  <th className="px-4 py-3 text-right">Tercapai</th>
+                  <th className="px-4 py-3 text-right">Biaya % omzet</th>
+                  <th className="px-4 py-3 text-right">Laba bersih</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {monthly.map((m) => (
+                  <tr key={m.key} className="bg-white">
+                    <td className="px-4 py-3 font-bold text-slate-700 whitespace-nowrap">{m.label}</td>
+                    <td className="px-4 py-3 text-right font-mono whitespace-nowrap">
+                      {formatRupiah(m.pl.revenue)}
+                      {m.pl.feeDesign > 0 && <span className="block text-[10px] text-violet-600">termasuk Fee Design {formatRupiah(m.pl.feeDesign)}</span>}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-slate-500 whitespace-nowrap">{formatRupiah(m.target)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <span
+                        className={cn(
+                          "font-bold px-2 py-0.5 rounded-full",
+                          m.achievedPct >= 100 ? "bg-emerald-50 text-emerald-700" : m.achievedPct >= 60 ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700",
+                        )}
+                      >
+                        {m.achievedPct.toFixed(0)}%
+                      </span>
+                    </td>
+                    <td className={cn("px-4 py-3 text-right font-mono whitespace-nowrap", m.pl.revenue > 0 && m.costPct > settings.targetCostPct ? "text-rose-600 font-bold" : "text-slate-600")}>
+                      {m.pl.revenue > 0 ? `${m.costPct.toFixed(0)}%` : "-"}
+                    </td>
+                    <td className={cn("px-4 py-3 text-right font-mono font-bold whitespace-nowrap", m.pl.netProfit >= 0 ? "text-emerald-700" : "text-rose-600")}>
+                      {formatRupiah(m.pl.netProfit)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

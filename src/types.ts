@@ -17,6 +17,10 @@ export interface Project {
   // Selisih terhadap porsi standar diambil dari / dikembalikan ke porsi profit proyek.
   budgetLock?: ProjectBudgetLock;
 
+  // DP proyek ini sudah terpakai (sebelum dicatat di aplikasi). DP tetap dihitung sebagai pembayaran klien
+  // (sisa tagihan benar), tetapi tidak menambah saldo rekening dan tidak dialokasikan lagi: hanya pelunasan yang dibagi.
+  dpUsed?: boolean;
+
   // ---- Utang Project ----
   // Proyek yang DP-nya sudah terpakai (untuk keperluan lain), sehingga bahan &
   // labour-nya harus didanai dari sumber lain dan ditutup dari pelunasannya.
@@ -98,7 +102,8 @@ export type IncomeType =
   | "PELUNASAN"
   | "LAINNYA"
   | "DP_60"
-  | "PELUNASAN_40";
+  | "PELUNASAN_40"
+  | "FEE_DESIGN"; // pendapatan jasa desain (tanpa proyek produksi)
 
 export const INCOME_TYPE_LABEL: Record<IncomeType, string> = {
   DP: "DP",
@@ -107,6 +112,7 @@ export const INCOME_TYPE_LABEL: Record<IncomeType, string> = {
   LAINNYA: "Lainnya",
   DP_60: "DP",
   PELUNASAN_40: "Pelunasan",
+  FEE_DESIGN: "Fee Design",
 };
 
 export type Role = "OWNER" | "FINANCE" | "AKUNTAN";
@@ -168,6 +174,8 @@ export interface Transaction {
   lossCause?: LossCause; // sebab biaya kontingensi (kerugian yang tidak direncanakan)
   overCap?: boolean; // biaya kontingensi yang disetujui melewati plafon proyek
   pending?: boolean; // TRANSFER arahan yang belum dikerjakan admin di bank (belum mengubah saldo)
+  dpUsed?: boolean; // INCOME DP/termin yang uangnya sudah terpakai (atau EXPENSE yang dulu dibayar darinya): tercatat di proyek, tetapi tidak mengubah saldo rekening
+  clientName?: string; // nama klien untuk pendapatan tanpa proyek (Fee Design)
 }
 
 // Inter-Project Support (Subsidi Silang / Talangan Antar Proyek)
@@ -184,6 +192,7 @@ export interface ProjectSupport {
   returnedAt?: number;
   account?: RekeningType; // rekening sumber dana (default REK2)
   toAccount?: RekeningType; // rekening penerima (default sama dengan sumber)
+  dueDate?: number; // jatuh tempo pengembalian (diatur manual; kosong = belum ditentukan)
 }
 
 // ---------- Kewajiban & Aset Tetap ----------
@@ -295,6 +304,8 @@ export interface FinanceSettings {
   priveReducedPct: number; // batas pencairan prive (% omset) selama omset di bawah ambang
   policyV3From?: number; // aturan "seluruh HPP 53% dari DP" aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai aturan Des 2026 awal
   policyV2From?: number; // kebijakan Des 2026 aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai kebijakan lama
+  monthlyRevenueTarget: number; // target omzet per bulan (periode cut-off), acuan laporan dan target periode
+  targetCostPct: number; // target total biaya (% omzet): HPP + operasional + biaya tetap + biaya tak terduga
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
@@ -316,6 +327,8 @@ export const DEFAULT_SETTINGS: FinanceSettings = {
   privePct: 7,
   priveFullOmset: 300000000,
   priveReducedPct: 5,
+  monthlyRevenueTarget: 500000000,
+  targetCostPct: 77,
 };
 
 // ---------- Log aktivitas (audit trail) ----------
@@ -350,7 +363,9 @@ export type AuditAction =
   | "LEGACY_UPLOAD"
   | "LIABILITY"
   | "ASSET"
-  | "BUDGET_LOCK";
+  | "BUDGET_LOCK"
+  | "FEE_DESIGN"
+  | "DP_USED";
 
 /** Satu baris jejak perubahan: siapa, kapan, apa, nilai sebelum dan sesudah. */
 export interface AuditEntry {

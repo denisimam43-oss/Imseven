@@ -12,14 +12,15 @@ import {
   Download,
 } from "lucide-react";
 import { downloadCsv, generateSupportsCsv } from "../csvExport";
-import { uiConfirm } from "../dialog";
+import { uiConfirm, uiPrompt } from "../dialog";
+import { fromDateInput, toDateInput } from "../utils";
 
 export function ProjectSupportManager({
   onOpenAddModal,
 }: {
   onOpenAddModal: () => void;
 }) {
-  const { supports, settleSupport, deleteSupport, balances } = useFinance();
+  const { supports, settleSupport, deleteSupport, setSupportDue, balances, can } = useFinance();
   const [filter, setFilter] = useState<"ALL" | "OUTSTANDING" | "RETURNED">("ALL");
 
   const filteredSupports = supports.filter((s) => {
@@ -147,7 +148,7 @@ export function ProjectSupportManager({
             {formatRupiah(totalOutstanding)}
           </p>
           <p className="text-[11px] text-amber-700/80 mt-1">
-            Liabilitas aktif yang harus dikembalikan saat pelunasan
+            Dikembalikan sesuai pilihan saat pelunasan, atau lewat tombol Kembalikan
           </p>
         </div>
 
@@ -173,6 +174,7 @@ export function ProjectSupportManager({
               <th className="px-6 py-3.5">Pemberi Talangan (Sumber)</th>
               <th className="px-6 py-3.5">Penerima Talangan (Tujuan)</th>
               <th className="px-6 py-3.5">Keperluan & Catatan</th>
+              <th className="px-6 py-3.5">Jatuh Tempo</th>
               <th className="px-6 py-3.5 text-right">Nominal</th>
               <th className="px-6 py-3.5 text-center">Status</th>
               <th className="px-6 py-3.5 text-center">Aksi</th>
@@ -213,6 +215,41 @@ export function ProjectSupportManager({
                       ✓ Dikembalikan: {formatDate(item.returnedAt, "dd MMM yyyy")}
                     </p>
                   )}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap">
+                  {(() => {
+                    const late = item.status === "OUTSTANDING" && !!item.dueDate && item.dueDate < Date.now();
+                    return (
+                      <div className="space-y-1">
+                        <span className={cn("block font-mono text-[11px] font-semibold", late ? "text-rose-600" : item.dueDate ? "text-slate-700" : "text-slate-400")}>
+                          {item.dueDate ? formatDate(item.dueDate, "dd MMM yyyy") : "Belum diatur"}
+                        </span>
+                        {late && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold uppercase">
+                            <AlertTriangle size={10} /> Terlambat
+                          </span>
+                        )}
+                        {item.status === "OUTSTANDING" && can("adjustBudget") && (
+                          <button
+                            onClick={async () => {
+                              const v = await uiPrompt(
+                                "Jatuh tempo pengembalian (format YYYY-MM-DD). Kosongkan untuk menghapus.",
+                                item.dueDate ? toDateInput(item.dueDate) : "",
+                              );
+                              if (v === null || v === undefined) return;
+                              const t = v.trim();
+                              if (!t) return setSupportDue(item.id, undefined);
+                              if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return;
+                              setSupportDue(item.id, fromDateInput(t));
+                            }}
+                            className="block text-[10px] font-bold text-indigo-600 hover:underline"
+                          >
+                            {item.dueDate ? "Ubah" : "Atur"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="px-6 py-4 text-right font-bold text-slate-900 font-mono text-sm whitespace-nowrap">
                   {formatRupiah(item.amount)}
@@ -275,7 +312,7 @@ export function ProjectSupportManager({
             {filteredSupports.length === 0 && (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-6 py-12 text-center text-slate-400 font-medium"
                 >
                   <ArrowLeftRight size={32} className="mx-auto mb-2 opacity-30" />
