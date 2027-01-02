@@ -17,32 +17,32 @@ const CARDS: {
 }[] = [
   {
     key: "REK1",
-    title: "Rekening Transit",
-    sub: "Rek 1 • BCA • Semua uang klien masuk",
+    title: "BCA · Transit",
+    sub: "Semua uang klien masuk",
     hint: "Idealnya mendekati 0 setelah dialokasikan",
     icon: <TrendingUp size={20} />,
     iconCls: "bg-navy-50 text-navy-600",
   },
   {
     key: "REK2",
-    title: "Rekening HPP Proyek",
-    sub: "Rek 2 • Blu • Bahan & labour",
+    title: "Blu · HPP Proyek",
+    sub: "Bahan & labour proyek",
     hint: "Untuk bahan & tukang proyek berjalan",
     icon: <Briefcase size={20} />,
     iconCls: "bg-amber-50 text-amber-500",
   },
   {
     key: "REK3",
-    title: "Rekening Operasional",
-    sub: "Rek 3 • BCA • Ops, biaya tetap, kontingensi, prive (dicairkan ke SeaBank)",
+    title: "BCA · Operasional",
+    sub: "Operasional, biaya tetap, kontingensi, prive (dicairkan ke SeaBank)",
     hint: "Gaji, sewa, iklan, operasional",
     icon: <Building2 size={20} />,
     iconCls: "bg-sky-50 text-sky-500",
   },
   {
     key: "REK4",
-    title: "Rekening Profit",
-    sub: "Rek 4 • Bank Jago • Profit setelah serah terima",
+    title: "Bank Jago · Profit",
+    sub: "Profit setelah serah terima",
     hint: "Laba, cadangan, dividen",
     icon: <Wallet size={20} />,
     iconCls: "bg-emerald-50 text-emerald-500",
@@ -71,7 +71,7 @@ export function AccountCards() {
   const coverRek3 = async () => {
     if (
       !await uiConfirm(
-        `Tutup minus Rekening Operasional ${formatRupiah(coverable)} dari Rekening HPP Proyek?\n\nIni mencatat transfer REK2 → REK3 sebesar ${formatRupiah(coverable)}. Saldo REK2 turun menjadi ${formatRupiah(balances.rek2 - coverable)} dan REK3 menjadi ${formatRupiah(balances.rek3 + coverable)}.\n\nLakukan setelah pemindahan dana yang sama dikerjakan di bank. Dana HPP yang terpakai untuk biaya operasional tetap terlihat sebagai pos over di panel Saldo per pos.`,
+        `Tutup minus BCA · Operasional ${formatRupiah(coverable)} dari Blu · HPP Proyek?\n\nIni mencatat transfer Blu → BCA · Operasional sebesar ${formatRupiah(coverable)}. Saldo Blu turun menjadi ${formatRupiah(balances.rek2 - coverable)} dan BCA · Operasional menjadi ${formatRupiah(balances.rek3 + coverable)}.\n\nLakukan setelah pemindahan dana yang sama dikerjakan di bank. Dana HPP yang terpakai untuk biaya operasional tetap terlihat sebagai pos over di panel Saldo per pos.`,
       )
     )
       return;
@@ -160,7 +160,7 @@ export function AccountCards() {
                   </p>
                   {can("adjustBalance") && (
                     <button onClick={coverRek3} className="mt-1 px-2 py-1 rounded bg-amber-600 text-white font-bold hover:bg-amber-700">
-                      Tutup minus REK3 dari REK2
+                      Tutup minus BCA · Operasional dari Blu
                     </button>
                   )}
                 </div>

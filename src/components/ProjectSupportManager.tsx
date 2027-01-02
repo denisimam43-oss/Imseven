@@ -11,6 +11,7 @@ import {
   PlusCircle,
   Download,
 } from "lucide-react";
+import { REKENING_LABEL, RekeningType } from "../types";
 import { downloadCsv, generateSupportsCsv } from "../csvExport";
 import { uiConfirm, uiPrompt } from "../dialog";
 import { fromDateInput, toDateInput } from "../utils";
@@ -197,7 +198,7 @@ export function ProjectSupportManager({
                     {item.fromProjectName}
                   </span>
                   <span className="text-[10px] text-slate-400 font-medium">
-                    Rekening {item.account || "REK2"}
+                    {REKENING_LABEL[(item.account || "REK2") as RekeningType]}
                   </span>
                 </td>
                 <td className="px-6 py-4">

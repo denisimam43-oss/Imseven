@@ -94,7 +94,7 @@ export function BudgetControl() {
     const ps = sharesFor(p, sh);
     const lock = Math.round((p.totalValue * (ps.bahan + ps.labour)) / 100);
     const spent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
-    // Dana HPP yang tersedia dari DP: bucket bahan + labour tahap DP (Rekening HPP Proyek) menurut aturan proyek itu.
+    // Dana HPP yang tersedia dari DP: bucket bahan + labour tahap DP (Blu · HPP Proyek) menurut aturan proyek itu.
     const pol = policyFor(p, settings);
     let dpHpp = 0;
     let funded = 0;

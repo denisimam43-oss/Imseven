@@ -32,8 +32,8 @@ function calendarTasks(cp: PeriodInfo, ctx: { gaji: number; rek3: number; closed
         title: `Alokasi gaji ${p.label}`,
         detail:
           ctx.rek3 >= ctx.gaji
-            ? `Siapkan ${formatRupiah(ctx.gaji)} dari Rekening Operasional (saldo cukup).`
-            : `Butuh ${formatRupiah(ctx.gaji)}, saldo Rekening Operasional baru ${formatRupiah(ctx.rek3)} — kurang ${formatRupiah(ctx.gaji - ctx.rek3)}.`,
+            ? `Siapkan ${formatRupiah(ctx.gaji)} dari BCA · Operasional (saldo cukup).`
+            : `Butuh ${formatRupiah(ctx.gaji)}, saldo BCA · Operasional baru ${formatRupiah(ctx.rek3)} — kurang ${formatRupiah(ctx.gaji - ctx.rek3)}.`,
       },
       { date: p.gajiCair, title: `Gaji cair (periode ${p.label})` },
     );
@@ -179,7 +179,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
                     {g.items.map((t) => (
                       <li key={t.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                         <span className="font-mono font-bold text-slate-900">{formatRupiah(t.amount)}</span>
-                        <span className="text-slate-500">dari {t.fromAccount}</span>
+                        <span className="text-slate-500">dari {t.fromAccount ? REKENING_LABEL[t.fromAccount] : "-"}</span>
                         <ArrowRight size={12} className="text-slate-400" />
                         <span className="font-semibold text-indigo-700">{t.toAccount && REKENING_LABEL[t.toAccount]}</span>
                       </li>
@@ -237,7 +237,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
         {materials.length > 0 && (
           <section>
             <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
-              <Hammer size={13} /> Batas belanja bahan dari Rekening HPP Proyek
+              <Hammer size={13} /> Batas belanja bahan dari Blu · HPP Proyek
             </h5>
             <ul className="divide-y divide-slate-100 text-xs">
               {materials.map((m) => (

@@ -44,7 +44,7 @@ export function TargetsAndProgress() {
   const month = useMemo(() => {
     const tx = transactions.filter((t) => inPeriod(cp, t.date));
     const cashIn = tx.filter(isRealIncome).reduce((x, t) => x + t.amount, 0);
-    // Fee Design yang masuk Rekening Operasional bukan hasil pembagian proyek, jadi tidak ikut diskalakan
+    // Fee Design yang masuk BCA · Operasional bukan hasil pembagian proyek, jadi tidak ikut diskalakan
     const feeRek3 = tx.filter((t) => isFeeDesign(t) && (t.account || "REK1") === "REK3").reduce((x, t) => x + t.amount, 0);
     const rek3In = inflowTo(tx, "REK3") - feeRek3;
     const p = accountShares(s);
@@ -236,7 +236,7 @@ export function TargetsAndProgress() {
             </div>
             <Bar pct={fixedPct} done={fixedPct >= 100} />
             <p className="text-[11px] mt-1.5 text-slate-500">
-              Dari porsi expense + ops yang masuk Rekening Operasional periode ini. Pelunasan utang project lebih banyak masuk Rekening HPP Proyek
+              Dari porsi expense + ops yang masuk BCA · Operasional periode ini. Pelunasan utang project lebih banyak masuk Blu · HPP Proyek
               (waterfall), jadi porsinya ke biaya tetap lebih kecil.
             </p>
           </div>

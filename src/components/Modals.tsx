@@ -67,7 +67,7 @@ function AllocationPreview({ split, amount }: { split: Record<"REK2" | "REK3" | 
       )}
       {held > 0 && (
         <div className="flex justify-between text-amber-700">
-          <span>• Profit ditahan di Rekening Transit sampai serah terima</span>
+          <span>• Profit ditahan di BCA · Transit sampai serah terima</span>
           <span className="font-mono">{formatRupiah(held)}</span>
         </div>
       )}
@@ -362,7 +362,7 @@ function ModalBody({
         const after = contingencyAfter(proj, transactions, settings, num);
         if (after.level === "LEWAT_PLAFON") {
           const ok = await uiConfirm(
-            `Dengan biaya ini, kontingensi ${proj.name} menjadi ${formatRupiah(after.used)}, melewati plafon ${formatRupiah(after.now.cap)} (${settings.contingencyCapPct}% nilai kontrak).\n\nDi atas plafon perlu persetujuan owner dan dihitung sebagai kerugian proyek, bukan beban dana bersama. Disarankan diambil dari Rekening Profit.\n\nOwner sudah menyetujui?`,
+            `Dengan biaya ini, kontingensi ${proj.name} menjadi ${formatRupiah(after.used)}, melewati plafon ${formatRupiah(after.now.cap)} (${settings.contingencyCapPct}% nilai kontrak).\n\nDi atas plafon perlu persetujuan owner dan dihitung sebagai kerugian proyek, bukan beban dana bersama. Disarankan diambil dari Bank Jago · Profit.\n\nOwner sudah menyetujui?`,
           );
           if (!ok) return;
           extra = { lossCause, overCap: true };
@@ -418,8 +418,8 @@ function ModalBody({
       const fromName = supportLender
         ? supportLender.name
         : supportSource === "REK4"
-          ? "Dana Pemulihan (Rekening Profit)"
-          : "Kas Operasional (Rekening Operasional)";
+          ? "Dana Pemulihan (Bank Jago · Profit)"
+          : "Kas Operasional (BCA · Operasional)";
       const fromAccount: RekeningType = supportLender ? "REK2" : (supportSource as RekeningType);
       const toName = supportTarget ? supportTarget.name : "Operasional Kantor (Kas Perusahaan)";
       addSupport(
@@ -630,7 +630,7 @@ function ModalBody({
                   )}
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                     <input type="checkbox" checked={allocate} onChange={(e) => setAllocate(e.target.checked)} />
-                    Buat arahan alokasi ke Rekening HPP Proyek, Operasional, dan Profit (bahan diamankan dulu)
+                    Buat arahan alokasi ke Blu · HPP Proyek, Operasional, dan Profit (bahan diamankan dulu)
                   </label>
                   {allocate && contractValue > 0 && payNum > 0 && (
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
@@ -720,17 +720,17 @@ function ModalBody({
               {!(dpUsedPay && payType !== "PELUNASAN" && payType !== "LAINNYA") && (
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                   <input type="checkbox" checked={allocate} onChange={(e) => setAllocate(e.target.checked)} />
-                  Buat arahan alokasi ke Rekening HPP Proyek, Operasional, dan Profit (bahan diamankan dulu)
+                  Buat arahan alokasi ke Blu · HPP Proyek, Operasional, dan Profit (bahan diamankan dulu)
                 </label>
               )}
               {allocate && !(dpUsedPay && payType !== "PELUNASAN" && payType !== "LAINNYA") && payProject && payNum > 0 && (
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5">
                   {payAnalysis && (
                     <p className="text-[11px] text-rose-800 leading-relaxed">
-                      <b>Utang project — hanya pelunasan ini yang dialokasikan (DP sudah terpakai):</b> Rekening HPP Proyek diisi dulu{" "}
+                      <b>Utang project — hanya pelunasan ini yang dialokasikan (DP sudah terpakai):</b> Blu · HPP Proyek diisi dulu{" "}
                       {formatRupiah(payAnalysis.need)} (labour {formatRupiah(payAnalysis.remLabour)}, sisa bahan
                       {returnSum > 0 ? `, kembalikan talangan terpilih ${formatRupiah(returnSum)}` : ", tanpa pengembalian talangan"}),
-                      baru sisanya ke Rekening Operasional & Profit.
+                      baru sisanya ke BCA · Operasional & Profit.
                     </p>
                   )}
                   <AllocationPreview
@@ -873,7 +873,7 @@ function ModalBody({
               <Field label="Nominal Fee Design (Rp)">
                 <input required type="number" value={value} onChange={(e) => setValue(e.target.value)} className={`${inputCls} font-mono`} placeholder="Sesuai mutasi rekening" />
               </Field>
-              <Field label="Uang Masuk ke Rekening" hint="Default Rekening Operasional. Fee Design tidak memakai pembagian HPP proyek.">
+              <Field label="Uang Masuk ke Rekening" hint="Default BCA · Operasional. Fee Design tidak memakai pembagian HPP proyek.">
                 <select value={feeAccount} onChange={(e) => setFeeAccount(e.target.value as RekeningType)} className={inputCls}>
                   {(Object.keys(REKENING_LABEL) as RekeningType[]).map((k) => (
                     <option key={k} value={k}>{REKENING_LABEL[k]}</option>
@@ -912,16 +912,16 @@ function ModalBody({
                   <div className="flex justify-between"><span className="text-slate-500">Sisa tagihan proyek ini</span><span className="font-mono font-bold text-blue-600">{formatRupiah(targetAnalysis.outstanding)}</span></div>
                   <div className="flex justify-between text-emerald-700"><span>Batas talangan aman (kembali dari pelunasan)</span><span className="font-mono font-bold">{formatRupiah(targetAnalysis.safeTalangan)}</span></div>
                   {targetAnalysis.hole > 0 && (
-                    <div className="flex justify-between text-rose-700"><span>Lubang — danai dari Rekening Profit, tidak kembali</span><span className="font-mono font-bold">{formatRupiah(targetAnalysis.hole)}</span></div>
+                    <div className="flex justify-between text-rose-700"><span>Lubang — danai dari Bank Jago · Profit, tidak kembali</span><span className="font-mono font-bold">{formatRupiah(targetAnalysis.hole)}</span></div>
                   )}
                 </div>
               )}
 
               <Field label="Sumber Dana">
                 <select value={supportSource} onChange={(e) => setSupportSource(e.target.value)} className={inputCls}>
-                  <option value="REK4">Dana Pemulihan — Rekening Profit (saldo {formatRupiah(balances.rek4)})</option>
-                  <option value="REK3">Kas Operasional — Rekening Operasional (saldo {formatRupiah(balances.rek3)})</option>
-                  <optgroup label="Dana HPP proyek lain (Rekening HPP Proyek)">
+                  <option value="REK4">Dana Pemulihan — Bank Jago · Profit (saldo {formatRupiah(balances.rek4)})</option>
+                  <option value="REK3">Kas Operasional — BCA · Operasional (saldo {formatRupiah(balances.rek3)})</option>
+                  <optgroup label="Dana HPP proyek lain (Blu · HPP Proyek)">
                     {activeProjects
                       .filter((p) => p.id !== toProjectId)
                       .map((p) => (
@@ -938,7 +938,7 @@ function ModalBody({
                   {lenderAnalysis.fund < lenderAnalysis.remMaterial ? (
                     <p className="font-bold text-rose-700 pt-1">
                       Dana HPP proyek ini sendiri belum cukup untuk bahannya. Talangan akan memperbesar kekurangannya —
-                      lebih aman dari Rekening Profit.
+                      lebih aman dari Bank Jago · Profit.
                     </p>
                   ) : (
                     supportNum > 0 &&
@@ -953,7 +953,7 @@ function ModalBody({
               )}
               {supportLender && targetAnalysis && supportNum > targetAnalysis.safeTalangan && (
                 <p className="text-xs font-bold text-rose-700">
-                  Melebihi batas aman {formatRupiah(targetAnalysis.safeTalangan)} — kelebihannya sebaiknya dari Rekening Profit.
+                  Melebihi batas aman {formatRupiah(targetAnalysis.safeTalangan)} — kelebihannya sebaiknya dari Bank Jago · Profit.
                 </p>
               )}
 

@@ -26,6 +26,7 @@ import {
   Project,
   ProjectCategory,
   RekeningType,
+  REKENING_LABEL,
   SCHEME_LABEL,
   LEGACY_SCHEME_LABEL,
   isLegacyScheme,
@@ -469,7 +470,7 @@ function TypeBadge({ t }: { t: Transaction }) {
     return (
       <div className="flex items-center gap-1.5">
         <span className="px-2 py-0.5 bg-sky-50 text-sky-600 rounded font-bold text-[10px] uppercase tracking-wider">Transfer</span>
-        <span className="text-[10px] text-slate-500 font-medium">{t.fromAccount} → {t.toAccount}</span>
+        <span className="text-[10px] text-slate-500 font-medium">{t.fromAccount ? REKENING_LABEL[t.fromAccount] : "-"} → {t.toAccount ? REKENING_LABEL[t.toAccount] : "-"}</span>
       </div>
     );
   if (t.type === "INCOME")
@@ -477,14 +478,14 @@ function TypeBadge({ t }: { t: Transaction }) {
       <div className="flex items-center gap-1.5">
         <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded font-bold text-[10px] uppercase tracking-wider">Masuk</span>
         <span className="text-[10px] text-slate-500 font-medium">
-          {t.account || "REK1"}
+          {REKENING_LABEL[t.account || "REK1"]}
           {t.incomeType ? ` • ${INCOME_TYPE_LABEL[t.incomeType]}` : ""}
         </span>
       </div>
     );
   return (
     <div className="flex flex-col gap-1">
-      <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded font-bold text-[10px] uppercase tracking-wider w-fit">{t.expenseAccount}</span>
+      <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded font-bold text-[10px] uppercase tracking-wider w-fit">{t.expenseAccount ? REKENING_LABEL[t.expenseAccount] : "-"}</span>
       {t.expenseCategory && (
         <span className="text-[10px] font-semibold text-slate-500 line-clamp-1" title={t.expenseCategory}>
           {t.expenseCategory}
@@ -644,10 +645,10 @@ export function TransactionHistory() {
                     {editing && t.type === "EXPENSE" ? (
                       <div className="flex flex-col gap-2">
                         <select value={editAccount} onChange={(e) => setEditAccount(e.target.value as RekeningType)} className="w-full px-2 py-1 border border-slate-200 rounded text-[10px] uppercase font-bold">
-                          <option value="REK1">REK1</option>
-                          <option value="REK2">REK2</option>
-                          <option value="REK3">REK3</option>
-                          <option value="REK4">REK4</option>
+                          <option value="REK1">{REKENING_LABEL.REK1}</option>
+                          <option value="REK2">{REKENING_LABEL.REK2}</option>
+                          <option value="REK3">{REKENING_LABEL.REK3}</option>
+                          <option value="REK4">{REKENING_LABEL.REK4}</option>
                         </select>
                         <select value={editCategory} onChange={(e) => setEditCategory(e.target.value)} className="w-full px-2 py-1 border border-slate-200 rounded text-xs">
                           {editCategory && !isStandardCategory(editCategory) && (

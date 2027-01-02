@@ -170,7 +170,7 @@ export function isLegacyProject(
 
 /**
  * Pindah proyek lama ke kebijakan Des 2026: bandingkan alokasi uang masuk yang sudah ditransfer
- * (Rekening Transit -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
+ * (BCA · Transit -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
  */
 export function buildPolicyMigrationTransfers(
   project: { id: string; name: string; totalValue: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } },
@@ -778,7 +778,7 @@ export function projectFund(project: Project, transactions: Transaction[]): numb
 
 /**
  * Kebijakan Des 2026: saat serah terima, sisa dana bahan (jatah bahan yang sudah masuk dikurangi belanja bahan)
- * dipindah dari Rekening HPP ke Rekening Operasional sebagai kolam kontingensi bersama.
+ * dipindah dari Rekening HPP ke BCA · Operasional sebagai kolam kontingensi bersama.
  * Dibatasi dana HPP proyek yang masih ada, supaya uang labour pelunasan tidak ikut terpindah.
  */
 export function buildBahanSurplusTransfer(
@@ -977,7 +977,7 @@ export function computeMarketTarget(
 }
 
 /**
- * Minus Rekening Operasional berarti biaya operasional sudah dibayar memakai uang DP yang masih tertahan di Rek HPP.
+ * Minus BCA · Operasional berarti biaya operasional sudah dibayar memakai uang DP yang masih tertahan di Rek HPP.
  * Minus itu dibagi ke proyek berjalan sebanding dana HPP-nya (hanya yang dananya positif), supaya
  * sisa dana proyek = dana DP dikurangi semua pengeluaran.
  */

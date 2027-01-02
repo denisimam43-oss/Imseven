@@ -173,7 +173,7 @@ export function KewajibanAset() {
           </h3>
           <span className={cn("text-[11px] font-bold px-2 py-1 rounded-full border", statusStyle)}>{resilience.status}</span>
         </div>
-        <Row label="Kas bebas (Transit + Operasional + Profit)" value={resilience.freeCash} hint="Di luar Rekening HPP Proyek yang dikunci untuk HPP proyek" />
+        <Row label="Kas bebas (Transit + Operasional + Profit)" value={resilience.freeCash} hint="Di luar Blu · HPP Proyek yang dikunci untuk HPP proyek" />
         <Row label="Kebutuhan tetap / bulan" value={resilience.monthlyNeed} hint="Biaya tetap + operasional + cicilan yang belum masuk biaya tetap" />
         <div className="flex justify-between items-baseline py-1.5">
           <span className="text-xs text-slate-600">Bertahan tanpa proyek baru</span>
@@ -400,12 +400,12 @@ function PolicyCard() {
                 Seluruh HPP wajib tersedia dari DP (aktif sejak{" "}
                 {new Date(settings.policyV3From).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}).
                 DP 60%: bahan {sh.bahan} + labour {sh.labour} + prive {sh.prive}. Pelunasan 40%: operasional {sh.ops}, biaya tetap {sh.expense},
-                kontingensi {sh.kontingensi}, lalu profit {sh.profit} ke Rekening Profit (terisi saat serah terima). Proyek Des 2026 yang dibuat
+                kontingensi {sh.kontingensi}, lalu profit {sh.profit} ke Bank Jago · Profit (terisi saat serah terima). Proyek Des 2026 yang dibuat
                 sebelum tanggal ini tetap memakai pembagian awal (labour DP 5, ops dari DP).
               </>
             ) : (
               <>
-                DP: bahan, labour DP, ops/petty, lalu prive. Pelunasan: labour sisa, biaya tetap, kontingensi, lalu profit ke Rekening Profit
+                DP: bahan, labour DP, ops/petty, lalu prive. Pelunasan: labour sisa, biaya tetap, kontingensi, lalu profit ke Bank Jago · Profit
                 (terisi saat serah terima).
               </>
             )}{" "}
@@ -422,21 +422,21 @@ function PolicyCard() {
         ) : (
           <>
             DP: bahan, DP labour, petty cash, dana expense, prive di muka, lalu dana tak terduga. Pelunasan: labour sisa, sisa dana tak terduga,
-            lalu profit ke Rekening Profit, yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP,
+            lalu profit ke Bank Jago · Profit, yang baru terisi saat serah terima. Prive {settings.privePct ?? 10}% per proyek: {sh.prive}% dari DP,
             sisanya dari profit setelah serah terima.
           </>
         )}{" "}
         Berlaku untuk proyek skema 60/40 dan 30/30/40.
       </p>
       <div className="text-xs text-slate-600 p-3 bg-slate-50 rounded-xl border border-slate-100 mb-3">
-        Porsi saat ini: Rekening HPP Proyek {sh.bahan + sh.labour}% · Rekening Operasional {rek3}% (ops/petty {sh.ops}, biaya tetap {sh.expense}, prive {sh.prive}, kontingensi {sh.kontingensi}) · Rekening Profit {sh.profit}%
+        Porsi saat ini: Blu · HPP Proyek {sh.bahan + sh.labour}% · BCA · Operasional {rek3}% (ops/petty {sh.ops}, biaya tetap {sh.expense}, prive {sh.prive}, kontingensi {sh.kontingensi}) · Bank Jago · Profit {sh.profit}%
         {settings.policyV2From && settings.policyV3From && !matches && editable && (
           <button
             type="button"
             onClick={async () => {
               if (
                 await uiConfirm(
-                  `Terapkan Prinsip Keuangan Seven Interior (2 Januari 2027)?\n\nDP 60%: bahan ${d.bahan} + labour ${d.labour} + prive ${d.prive} (tidak berubah).\nPelunasan 40%: operasional ${d.ops} + biaya tetap ${d.expense} + kontingensi ${d.kontingensi} + profit ${d.profit}.\nBatas persetujuan Owner: semua pengeluaran (Rp0).\nBiaya tetap per bulan: Rp66.349.500; operasional per bulan: Rp9.008.767.\n\nBerlaku untuk semua proyek kebijakan Des 2026 yang masih berjalan, untuk uang pelunasan yang belum dibagi. Bila pelunasan proyek sudah dibagi dengan porsi lama, Arahan menampilkan transfer koreksi kecil antara Rekening Operasional dan Rekening Profit. Proyek kebijakan lama tidak berubah.`,
+                  `Terapkan Prinsip Keuangan Seven Interior (2 Januari 2027)?\n\nDP 60%: bahan ${d.bahan} + labour ${d.labour} + prive ${d.prive} (tidak berubah).\nPelunasan 40%: operasional ${d.ops} + biaya tetap ${d.expense} + kontingensi ${d.kontingensi} + profit ${d.profit}.\nBatas persetujuan Owner: semua pengeluaran (Rp0).\nBiaya tetap per bulan: Rp66.349.500; operasional per bulan: Rp9.008.767.\n\nBerlaku untuk semua proyek kebijakan Des 2026 yang masih berjalan, untuk uang pelunasan yang belum dibagi. Bila pelunasan proyek sudah dibagi dengan porsi lama, Arahan menampilkan transfer koreksi kecil antara BCA · Operasional dan Bank Jago · Profit. Proyek kebijakan lama tidak berubah.`,
                 )
               )
                 updateSettings({
