@@ -399,8 +399,9 @@ function PolicyCard() {
               <>
                 Seluruh HPP wajib tersedia dari DP (aktif sejak{" "}
                 {new Date(settings.policyV3From).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}).
-                DP 60%: bahan 43 + labour 10 + prive 7. Pelunasan 40%: ops/petty 5, biaya tetap 10, kontingensi 5, lalu profit ke Rekening Profit
-                (terisi saat serah terima). Proyek Des 2026 yang dibuat sebelum tanggal ini tetap memakai pembagian awal (labour DP 5, ops 5 dari DP).
+                DP 60%: bahan {sh.bahan} + labour {sh.labour} + prive {sh.prive}. Pelunasan 40%: operasional {sh.ops}, biaya tetap {sh.expense},
+                kontingensi {sh.kontingensi}, lalu profit {sh.profit} ke Rekening Profit (terisi saat serah terima). Proyek Des 2026 yang dibuat
+                sebelum tanggal ini tetap memakai pembagian awal (labour DP 5, ops dari DP).
               </>
             ) : (
               <>
@@ -408,6 +409,13 @@ function PolicyCard() {
                 (terisi saat serah terima).
               </>
             )}{" "}
+            {settings.policyJan2027From ? (
+              <>
+                Prinsip Keuangan 2 Januari 2027 diterapkan{" "}
+                {new Date(settings.policyJan2027From).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}:
+                semua pengeluaran disetujui Owner.{" "}
+              </>
+            ) : null}
             Sisa bahan saat serah terima masuk kolam kontingensi; prive 7% dari DP boleh langsung dicairkan (perlu persetujuan Owner).
             Proyek yang dibuat sebelum kebijakan Des 2026 tetap memakai kebijakan lama (53/28/19) sampai selesai.
           </>
@@ -422,13 +430,35 @@ function PolicyCard() {
       </p>
       <div className="text-xs text-slate-600 p-3 bg-slate-50 rounded-xl border border-slate-100 mb-3">
         Porsi saat ini: Rekening HPP Proyek {sh.bahan + sh.labour}% · Rekening Operasional {rek3}% (ops/petty {sh.ops}, biaya tetap {sh.expense}, prive {sh.prive}, kontingensi {sh.kontingensi}) · Rekening Profit {sh.profit}%
-        {(!matches || !settings.policyV2From) && editable && (
+        {settings.policyV2From && settings.policyV3From && !matches && editable && (
           <button
             type="button"
             onClick={async () => {
               if (
                 await uiConfirm(
-                  `Terapkan kebijakan Des 2026?\n\nDP 60%: bahan 43 · labour DP 5 · ops 5 · prive 7.\nPelunasan 40%: labour sisa 5 · biaya tetap 10 · kontingensi 5 · profit 20.\n\nBerlaku untuk proyek yang dibuat mulai sekarang. Proyek yang sudah berjalan tetap memakai kebijakan lama sampai selesai.`,
+                  `Terapkan Prinsip Keuangan Seven Interior (2 Januari 2027)?\n\nDP 60%: bahan ${d.bahan} + labour ${d.labour} + prive ${d.prive} (tidak berubah).\nPelunasan 40%: operasional ${d.ops} + biaya tetap ${d.expense} + kontingensi ${d.kontingensi} + profit ${d.profit}.\nBatas persetujuan Owner: semua pengeluaran (Rp0).\nBiaya tetap per bulan: Rp66.349.500; operasional per bulan: Rp9.008.767.\n\nBerlaku untuk semua proyek kebijakan Des 2026 yang masih berjalan, untuk uang pelunasan yang belum dibagi. Bila pelunasan proyek sudah dibagi dengan porsi lama, Arahan menampilkan transfer koreksi kecil antara Rekening Operasional dan Rekening Profit. Proyek kebijakan lama tidak berubah.`,
+                )
+              )
+                updateSettings({
+                  shares: { ...d },
+                  approvalLimit: 0,
+                  monthlyExpense: 66349500,
+                  monthlyOffice: 9008767,
+                  policyJan2027From: Date.now(),
+                });
+            }}
+            className="mt-2 block bg-emerald-700 text-white rounded-lg text-xs font-bold px-3 py-1.5"
+          >
+            Terapkan Prinsip Keuangan 2 Januari 2027 (ops {d.ops} · biaya tetap {d.expense} · profit {d.profit})
+          </button>
+        )}
+        {!settings.policyV2From && editable && (
+          <button
+            type="button"
+            onClick={async () => {
+              if (
+                await uiConfirm(
+                  `Terapkan kebijakan Des 2026?\n\nPorsi: bahan ${d.bahan} · labour ${d.labour} · operasional ${d.ops} · prive ${d.prive} · biaya tetap ${d.expense} · kontingensi ${d.kontingensi} · profit ${d.profit}.\n\nBerlaku untuk proyek yang dibuat mulai sekarang. Proyek yang sudah berjalan tetap memakai kebijakan lama sampai selesai.`,
                 )
               )
                 updateSettings({
@@ -443,7 +473,7 @@ function PolicyCard() {
             }}
             className="mt-2 block bg-slate-900 text-white rounded-lg text-xs font-bold px-3 py-1.5"
           >
-            Terapkan kebijakan Des 2026 (HPP 53 · Ops 27 · Profit 20)
+            Terapkan kebijakan Des 2026 (HPP {d.bahan + d.labour} · profit {d.profit})
           </button>
         )}
         {matches && settings.policyV2From && !settings.policyV3From && editable && (
@@ -452,7 +482,7 @@ function PolicyCard() {
             onClick={async () => {
               if (
                 await uiConfirm(
-                  `Terapkan aturan "seluruh HPP dari DP"?\n\nDP 60%: bahan 43 + labour 10 + prive 7 (HPP 53% tersedia penuh).\nPelunasan 40%: ops/petty 5 + biaya tetap 10 + kontingensi 5 + profit 20.\n\nBerlaku untuk proyek yang dibuat mulai sekarang. Proyek yang sudah berjalan tidak berubah; proyek lama yang dipindah ke Des 2026 sesudah ini ikut aturan baru.`,
+                  `Terapkan aturan "seluruh HPP dari DP"?\n\nDP 60%: bahan ${sh.bahan} + labour ${sh.labour} + prive ${sh.prive} (HPP ${sh.bahan + sh.labour}% tersedia penuh).\nPelunasan 40%: operasional ${sh.ops} + biaya tetap ${sh.expense} + kontingensi ${sh.kontingensi} + profit ${sh.profit}.\n\nBerlaku untuk proyek yang dibuat mulai sekarang. Proyek yang sudah berjalan tidak berubah; proyek lama yang dipindah ke Des 2026 sesudah ini ikut aturan baru.`,
                 )
               )
                 updateSettings({ policyV3From: Date.now() });

@@ -348,7 +348,7 @@ function Detail({
                     onClick={async () => {
                       if (
                         !(await uiConfirm(
-                          `Pindahkan ${project.name} ke V3 (seluruh HPP 53% dari DP)?\n\nDP 60% = bahan 43 + labour 10 + prive 7; pelunasan 40% = ops 5 + biaya tetap 10 + kontingensi 5 + profit 20. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
+                          `Pindahkan ${project.name} ke V3 (seluruh HPP 53% dari DP)?\n\nDP 60% = bahan 43 + labour 10 + prive 7; pelunasan 40% = ops ${settings.shares.ops} + biaya tetap ${settings.shares.expense} + kontingensi ${settings.shares.kontingensi} + profit ${settings.shares.profit}. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
                         ))
                       )
                         return;

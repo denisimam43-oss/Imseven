@@ -18,7 +18,7 @@ const CARDS: {
   {
     key: "REK1",
     title: "Rekening Transit",
-    sub: "Rek 1 • Semua uang klien masuk",
+    sub: "Rek 1 • BCA • Semua uang klien masuk",
     hint: "Idealnya mendekati 0 setelah dialokasikan",
     icon: <TrendingUp size={20} />,
     iconCls: "bg-navy-50 text-navy-600",
@@ -26,7 +26,7 @@ const CARDS: {
   {
     key: "REK2",
     title: "Rekening HPP Proyek",
-    sub: "Rek 2 • Bahan & labour",
+    sub: "Rek 2 • Blu • Bahan & labour",
     hint: "Untuk bahan & tukang proyek berjalan",
     icon: <Briefcase size={20} />,
     iconCls: "bg-amber-50 text-amber-500",
@@ -34,7 +34,7 @@ const CARDS: {
   {
     key: "REK3",
     title: "Rekening Operasional",
-    sub: "Rek 3 • Ops/petty, prive, biaya tetap, kontingensi",
+    sub: "Rek 3 • BCA • Ops, biaya tetap, kontingensi, prive (dicairkan ke SeaBank)",
     hint: "Gaji, sewa, iklan, operasional",
     icon: <Building2 size={20} />,
     iconCls: "bg-sky-50 text-sky-500",
@@ -42,7 +42,7 @@ const CARDS: {
   {
     key: "REK4",
     title: "Rekening Profit",
-    sub: "Rek 4 • Profit setelah serah terima",
+    sub: "Rek 4 • Bank Jago • Profit setelah serah terima",
     hint: "Laba, cadangan, dividen",
     icon: <Wallet size={20} />,
     iconCls: "bg-emerald-50 text-emerald-500",

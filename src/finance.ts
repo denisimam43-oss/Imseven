@@ -280,7 +280,7 @@ export function policyBuckets(contract: number, shares: AllocationShares, pol: D
   const dpLabour = Math.min(labour, (labour * pol.dpLabourPct) / 100);
   if (pol.order === "V3") {
     // Seluruh HPP (bahan + labour) tersedia dari DP. DP 60% = bahan 43 + labour 10 + prive 7.
-    // Pelunasan 40% = ops 5 + biaya tetap 10 + kontingensi 5 + profit 20.
+    // Pelunasan 40% = ops + biaya tetap + kontingensi + profit (Jan 2027: 2 + 13,5 + 5 + 19,5).
     return [
       { key: "BAHAN", label: "Bahan", account: "REK2", amount: bahan, stage: "DP" },
       { key: "DP_LABOUR", label: "Labour", account: "REK2", amount: labour, stage: "DP" },

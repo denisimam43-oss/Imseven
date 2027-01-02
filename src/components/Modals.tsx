@@ -396,7 +396,7 @@ function ModalBody({
       if (
         needsOwner &&
         !await uiConfirm(
-          `Pengeluaran ini perlu persetujuan owner (${takesProfit ? "prive/dividen" : `di atas ${formatRupiah(settings.approvalLimit)}`}).\nTetap dicatat dengan status "Menunggu owner"?`,
+          `Pengeluaran ini perlu persetujuan owner (${takesProfit ? "prive/dividen" : settings.approvalLimit > 0 ? `di atas ${formatRupiah(settings.approvalLimit)}` : "semua pengeluaran"}).\nTetap dicatat dengan status "Menunggu owner"?`,
         )
       )
         return;
