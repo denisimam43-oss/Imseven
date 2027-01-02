@@ -283,7 +283,7 @@ export function generateBalancesCsv(
   const accs: { code: RekeningType; name: string; purpose: string; pct: string; balance: number }[] = [
     {
       code: "REK1",
-      name: "BCA · Transit",
+      name: "BCA · Uang Masuk",
       purpose: "Penampungan awal omset klien sebelum dipisah firewall",
       pct: "-",
       balance: b.REK1,
@@ -470,7 +470,7 @@ export function generateComprehensiveReportCsv(
   lines.push(formatCsvRow(["Prive & Dividen Pemilik", -pl.ownerDraw, "Pengambilan pemilik, bukan beban usaha"], d));
   lines.push(formatCsvRow(["Cadangan Pajak", -pl.taxReserve, "Disisihkan, bukan beban usaha"], d));
   lines.push(formatCsvRow(["Laba Ditahan", pl.retained, "Laba bersih dikurangi prive/dividen dan cadangan pajak"], d));
-  lines.push(formatCsvRow(["Total Saldo Kas 4 Rekening", bs.cash, "Kas di BCA · Transit, Blu · HPP Proyek, BCA · Operasional, Bank Jago · Profit"], d));
+  lines.push(formatCsvRow(["Total Saldo Kas (BCA, Blu, Bank Jago)", bs.cash, "Kas di BCA (uang masuk + operasional), Blu, dan Bank Jago"], d));
   lines.push(formatCsvRow(["Piutang Klien (Pelunasan)", bs.receivables, "Tagihan proyek selesai yang belum dilunasi"], d));
   lines.push(formatCsvRow(["Proyek Dalam Pengerjaan (WIP)", bs.wip, "Biaya yang telah keluar untuk proyek berjalan"], d));
   lines.push(formatCsvRow(["Total Aset Lancar", bs.cash + bs.receivables + bs.wip, "Kas + Piutang + WIP"], d));
@@ -481,7 +481,7 @@ export function generateComprehensiveReportCsv(
   // SECTION 2: POSISI SALDO 4 REKENING FIREWALL
   lines.push(formatCsvRow(["--- 2. POSISI SALDO 4 REKENING FIREWALL ---"], d));
   lines.push(formatCsvRow(["Bank", "Nama Rekening", "Peruntukan", "Porsi SOP", "Saldo Saat Ini (IDR)"], d));
-  lines.push(formatCsvRow(["BCA", "BCA · Transit", "Penampungan omset sebelum dipisah", "-", b.REK1], d));
+  lines.push(formatCsvRow(["BCA", "BCA · Uang Masuk", "Penampungan omset sebelum dipisah", "-", b.REK1], d));
   lines.push(formatCsvRow(["Blu", "Blu · HPP Proyek", `Bahan baku (${settings.shares.bahan}%) & labour (${settings.shares.labour}%)`, `${settings.shares.bahan + settings.shares.labour}%`, b.REK2], d));
   lines.push(formatCsvRow(["BCA", "BCA · Operasional", "Beban kantor, kontingensi, prive, beban tetap", `${settings.shares.ops + settings.shares.kontingensi + settings.shares.prive + settings.shares.expense}%`, b.REK3], d));
   lines.push(formatCsvRow(["Bank Jago", "Bank Jago · Profit", "Laba bersih & pemulihan utang proyek", `${settings.shares.profit}%`, b.REK4], d));

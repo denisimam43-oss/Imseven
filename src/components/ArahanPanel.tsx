@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useFinance } from "../store/FinanceContext";
 import { formatRupiah, cn, toDateInput, fromDateInput } from "../utils";
-import { REKENING_LABEL, Transaction } from "../types";
+import { REKENING_LABEL, Transaction, isSameBank } from "../types";
 import { analyzeProject, rek3DeficitShares } from "../finance";
 import { planStatus } from "../plan";
 import { atNoon, fmtDay, PeriodInfo, shiftPeriod } from "../calendar";
@@ -172,7 +172,7 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
               {groups.map(([key, g]) => (
                 <div key={key} className="rounded-xl border border-slate-200 p-3">
                   <p className="text-xs font-semibold text-slate-700 mb-2">
-                    {g.parent ? g.parent.description : (g.items[0]?.description ?? "Alokasi").replace(/ Rekening [^→]+→ Rekening [^-]+- /, " · ")}
+                    {g.parent ? g.parent.description : (g.items[0]?.description ?? "Alokasi").replace(/ Rekening [^→]+→ Rekening [^-]+- /, " · ").replace(/^Alokasi [^→]+→ [^-]+ - /, "Alokasi · ")}
                     {g.parent && <span className="text-slate-400 font-normal"> · masuk {fmtDay(new Date(g.parent.date))} · {formatRupiah(g.parent.amount)}</span>}
                   </p>
                   <ul className="space-y-1.5">
@@ -182,6 +182,9 @@ export function ArahanPanel({ onPayment, onRecap }: { onPayment: (projectId: str
                         <span className="text-slate-500">dari {t.fromAccount ? REKENING_LABEL[t.fromAccount] : "-"}</span>
                         <ArrowRight size={12} className="text-slate-400" />
                         <span className="font-semibold text-indigo-700">{t.toAccount && REKENING_LABEL[t.toAccount]}</span>
+                        {isSameBank(t.fromAccount, t.toAccount) && (
+                          <span className="text-[10px] text-slate-500">(sama-sama di BCA: cukup dicatat, tidak perlu transfer bank)</span>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -247,7 +247,7 @@ export function Dashboard() {
             <div className="text-xs">
               <p className="font-bold uppercase tracking-wider">Sistem keuangan diperbarui: cocokkan saldo sekali</p>
               <p className="mt-0.5 text-purple-800">
-                Versi lama menghitung saldo BCA · Transit dua kali. Data lama sudah dikonversi (cadangan aslinya tetap disimpan).
+                Versi lama menghitung saldo BCA · Uang Masuk dua kali. Data lama sudah dikonversi (cadangan aslinya tetap disimpan).
                 Cek saldo tiap rekening di bawah dengan saldo bank hari ini, lalu klik ikon pensil untuk menyesuaikan yang berbeda.
               </p>
             </div>

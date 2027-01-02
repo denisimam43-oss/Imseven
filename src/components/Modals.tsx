@@ -67,7 +67,7 @@ function AllocationPreview({ split, amount }: { split: Record<"REK2" | "REK3" | 
       )}
       {held > 0 && (
         <div className="flex justify-between text-amber-700">
-          <span>• Profit ditahan di BCA · Transit sampai serah terima</span>
+          <span>• Profit ditahan di BCA · Uang Masuk sampai serah terima</span>
           <span className="font-mono">{formatRupiah(held)}</span>
         </div>
       )}

@@ -92,7 +92,7 @@ export function buildOpeningTransactions(
       id: generateId(),
       date,
       createdAt: Date.now(),
-      description: `Saldo Pembukaan (${k})`,
+      description: `Saldo Pembukaan (${REKENING_LABEL[k]})`,
       amount: Math.abs(diff),
       isAdjustment: true,
       isOpening: true,
@@ -170,7 +170,7 @@ export function isLegacyProject(
 
 /**
  * Pindah proyek lama ke kebijakan Des 2026: bandingkan alokasi uang masuk yang sudah ditransfer
- * (BCA · Transit -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
+ * (BCA · Uang Masuk -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
  */
 export function buildPolicyMigrationTransfers(
   project: { id: string; name: string; totalValue: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } },

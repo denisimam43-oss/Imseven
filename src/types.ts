@@ -81,8 +81,16 @@ export interface ProjectPlan {
 
 export type RekeningType = "REK1" | "REK2" | "REK3" | "REK4";
 
+/**
+ * REK1 (uang masuk, belum dibagi) dan REK3 (operasional) adalah dua kantong di SATU rekening BCA.
+ * Saldo bank BCA = REK1 + REK3; pemindahan di antara keduanya cukup dicatat, tanpa transfer bank.
+ */
+export const BCA_POCKETS: RekeningType[] = ["REK1", "REK3"];
+export const isSameBank = (a?: RekeningType, b?: RekeningType) =>
+  !!a && !!b && a !== b && BCA_POCKETS.includes(a) && BCA_POCKETS.includes(b);
+
 export const REKENING_LABEL: Record<RekeningType, string> = {
-  REK1: "BCA · Transit",
+  REK1: "BCA · Uang Masuk",
   REK2: "Blu · HPP Proyek",
   REK3: "BCA · Operasional",
   REK4: "Bank Jago · Profit",
