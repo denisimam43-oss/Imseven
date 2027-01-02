@@ -101,8 +101,8 @@ export function PosBalances() {
       )}
       {show && (
         <div className="grid md:grid-cols-2 gap-3 mt-2">
-          {block("REK2", "Rekening HPP Proyek", "Per proyek berjalan: dana bahan dan labour dari DP dikurangi belanja.")}
-          {block("REK3", "Rekening Operasional", "Gabungan semua proyek: dana yang dibagikan dari DP dan pelunasan dikurangi pengeluaran per jenis.")}
+          {block("REK2", "Blu · HPP Proyek", "Per proyek berjalan: dana bahan dan labour dari DP dikurangi belanja.")}
+          {block("REK3", "BCA · Operasional", "Gabungan semua proyek: dana yang dibagikan dari DP dan pelunasan dikurangi pengeluaran per jenis.")}
         </div>
       )}
     </div>

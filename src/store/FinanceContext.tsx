@@ -114,7 +114,7 @@ export interface FeeDesignInput {
   clientName: string;
   amount: number;
   date: number;
-  account: RekeningType; // rekening tempat uang diterima (default Rekening Operasional)
+  account: RekeningType; // rekening tempat uang diterima (default BCA · Operasional)
   description?: string;
   evidenceUrl?: string;
 }
@@ -680,7 +680,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const fundFromRecovery: FinanceState["fundFromRecovery"] = (projectId, amount) => {
     const project = projects.find((p) => p.id === projectId);
     if (!project || amount <= 0) return;
-    addTransfer("REK4", "REK2", amount, `Dana Pemulihan (Rek 4) untuk ${project.name}`, Date.now(), projectId);
+    addTransfer("REK4", "REK2", amount, `Dana Pemulihan (Bank Jago) untuk ${project.name}`, Date.now(), projectId);
   };
 
   const updateProject: FinanceState["updateProject"] = (id, data) => {

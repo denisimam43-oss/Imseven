@@ -94,7 +94,7 @@ export function BudgetControl() {
     const ps = sharesFor(p, sh);
     const lock = Math.round((p.totalValue * (ps.bahan + ps.labour)) / 100);
     const spent = transactions.filter((t) => t.projectId === p.id && isHpp(t)).reduce((a, t) => a + t.amount, 0);
-    // Dana HPP yang tersedia dari DP: bucket bahan + labour tahap DP (Rekening HPP Proyek) menurut aturan proyek itu.
+    // Dana HPP yang tersedia dari DP: bucket bahan + labour tahap DP (Blu · HPP Proyek) menurut aturan proyek itu.
     const pol = policyFor(p, settings);
     let dpHpp = 0;
     let funded = 0;
@@ -418,7 +418,7 @@ function ProjectBudgetLocks({ rows }: { rows: HppRow[] }) {
     if (
       !(await uiConfirm(
         toV3
-          ? `Pindahkan ${r.p.name} ke V3 (seluruh HPP 53% dari DP)?\n\nDP 60% = bahan 43 + labour 10 + prive 7; pelunasan 40% = ops 5 + biaya tetap 10 + kontingensi 5 + profit 20. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`
+          ? `Pindahkan ${r.p.name} ke V3 (seluruh HPP 53% dari DP)?\n\nDP 60% = bahan 43 + labour 10 + prive 7; pelunasan 40% = ops ${sh.ops} + biaya tetap ${sh.expense} + kontingensi ${sh.kontingensi} + profit ${sh.profit}. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`
           :
         `Pindahkan ${r.p.name} ke kebijakan Des 2026?\n\nPorsi proyek ini menjadi bahan ${sh.bahan}, labour ${sh.labour}, ops ${sh.ops}, prive ${sh.prive}, biaya tetap ${sh.expense}, kontingensi ${sh.kontingensi}, profit ${sh.profit}. Bila pembagian DP yang sudah tercatat berbeda, aplikasi membuat satu arahan transfer koreksi.`,
       ))

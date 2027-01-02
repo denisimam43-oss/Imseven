@@ -92,7 +92,7 @@ export function buildOpeningTransactions(
       id: generateId(),
       date,
       createdAt: Date.now(),
-      description: `Saldo Pembukaan (${k})`,
+      description: `Saldo Pembukaan (${REKENING_LABEL[k]})`,
       amount: Math.abs(diff),
       isAdjustment: true,
       isOpening: true,
@@ -170,7 +170,7 @@ export function isLegacyProject(
 
 /**
  * Pindah proyek lama ke kebijakan Des 2026: bandingkan alokasi uang masuk yang sudah ditransfer
- * (Rekening Transit -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
+ * (BCA · Uang Masuk -> HPP / Operasional) dengan alokasi menurut kebijakan baru, lalu buat arahan transfer koreksi.
  */
 export function buildPolicyMigrationTransfers(
   project: { id: string; name: string; totalValue: number; budgetLock?: { bahan: number; labour: number; kontingensi: number } },
@@ -280,7 +280,7 @@ export function policyBuckets(contract: number, shares: AllocationShares, pol: D
   const dpLabour = Math.min(labour, (labour * pol.dpLabourPct) / 100);
   if (pol.order === "V3") {
     // Seluruh HPP (bahan + labour) tersedia dari DP. DP 60% = bahan 43 + labour 10 + prive 7.
-    // Pelunasan 40% = ops 5 + biaya tetap 10 + kontingensi 5 + profit 20.
+    // Pelunasan 40% = ops + biaya tetap + kontingensi + profit (Jan 2027: 2 + 13,5 + 5 + 19,5).
     return [
       { key: "BAHAN", label: "Bahan", account: "REK2", amount: bahan, stage: "DP" },
       { key: "DP_LABOUR", label: "Labour", account: "REK2", amount: labour, stage: "DP" },
@@ -778,7 +778,7 @@ export function projectFund(project: Project, transactions: Transaction[]): numb
 
 /**
  * Kebijakan Des 2026: saat serah terima, sisa dana bahan (jatah bahan yang sudah masuk dikurangi belanja bahan)
- * dipindah dari Rekening HPP ke Rekening Operasional sebagai kolam kontingensi bersama.
+ * dipindah dari Rekening HPP ke BCA · Operasional sebagai kolam kontingensi bersama.
  * Dibatasi dana HPP proyek yang masih ada, supaya uang labour pelunasan tidak ikut terpindah.
  */
 export function buildBahanSurplusTransfer(
@@ -977,7 +977,7 @@ export function computeMarketTarget(
 }
 
 /**
- * Minus Rekening Operasional berarti biaya operasional sudah dibayar memakai uang DP yang masih tertahan di Rek HPP.
+ * Minus BCA · Operasional berarti biaya operasional sudah dibayar memakai uang DP yang masih tertahan di Rek HPP.
  * Minus itu dibagi ke proyek berjalan sebanding dana HPP-nya (hanya yang dananya positif), supaya
  * sisa dana proyek = dana DP dikurangi semua pengeluaran.
  */

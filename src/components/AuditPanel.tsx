@@ -53,7 +53,7 @@ export function AuditPanel() {
           <div>
             <h4 className="font-bold text-slate-800">Persetujuan Owner</h4>
             <p className="text-xs text-slate-500 font-medium">
-              Pengeluaran di atas {formatRupiah(settings.approvalLimit)} serta prive/dividen. Selama belum disetujui,
+              {settings.approvalLimit > 0 ? <>Pengeluaran di atas {formatRupiah(settings.approvalLimit)}</> : <>Semua pengeluaran</>} serta prive/dividen. Selama belum disetujui,
               periode tidak bisa ditutup bukunya.
             </p>
           </div>
@@ -224,7 +224,7 @@ export function AuditPanel() {
                 <button
                   onClick={() => {
                     const n = Number(limitInput);
-                    if (!n || n < 0) return void uiAlert("Nominal tidak valid.");
+                    if (limitInput.trim() === "" || !Number.isFinite(n) || n < 0) return void uiAlert("Nominal tidak valid. Isi 0 agar semua pengeluaran perlu persetujuan Owner.");
                     updateSettings({ approvalLimit: n });
                   }}
                   className="px-3 py-2 bg-slate-900 text-white font-bold uppercase tracking-wider rounded-xl"

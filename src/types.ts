@@ -81,11 +81,19 @@ export interface ProjectPlan {
 
 export type RekeningType = "REK1" | "REK2" | "REK3" | "REK4";
 
+/**
+ * REK1 (uang masuk, belum dibagi) dan REK3 (operasional) adalah dua kantong di SATU rekening BCA.
+ * Saldo bank BCA = REK1 + REK3; pemindahan di antara keduanya cukup dicatat, tanpa transfer bank.
+ */
+export const BCA_POCKETS: RekeningType[] = ["REK1", "REK3"];
+export const isSameBank = (a?: RekeningType, b?: RekeningType) =>
+  !!a && !!b && a !== b && BCA_POCKETS.includes(a) && BCA_POCKETS.includes(b);
+
 export const REKENING_LABEL: Record<RekeningType, string> = {
-  REK1: "Rekening Transit",
-  REK2: "Rekening HPP Proyek",
-  REK3: "Rekening Operasional",
-  REK4: "Rekening Profit",
+  REK1: "BCA · Uang Masuk",
+  REK2: "Blu · HPP Proyek",
+  REK3: "BCA · Operasional",
+  REK4: "Bank Jago · Profit",
 };
 
 // Data lama (sebelum versi 2). Hanya dipakai untuk migrasi.
@@ -304,22 +312,24 @@ export interface FinanceSettings {
   priveReducedPct: number; // batas pencairan prive (% omset) selama omset di bawah ambang
   policyV3From?: number; // aturan "seluruh HPP 53% dari DP" aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai aturan Des 2026 awal
   policyV2From?: number; // kebijakan Des 2026 aktif sejak ts ini; proyek yang dibuat sebelumnya tetap memakai kebijakan lama
+  policyJan2027From?: number; // Prinsip Keuangan 2 Januari 2027 diterapkan (porsi ops 2 / biaya tetap 13,5 / profit 19,5, semua pengeluaran disetujui Owner)
   monthlyRevenueTarget: number; // target omzet per bulan (periode cut-off), acuan laporan dan target periode
   targetCostPct: number; // target total biaya (% omzet): HPP + operasional + biaya tetap + biaya tak terduga
 }
 
 export const DEFAULT_SETTINGS: FinanceSettings = {
-  // Kebijakan Des 2026 (v2): DP 60% = bahan 43 + labour DP 5 + ops 5 + prive 7. (v3: DP 60% = bahan 43 + labour 10 + prive 7; ops 5 ke pelunasan.)
-  // Pelunasan 40% = labour sisa 5 + biaya tetap 10 + kontingensi 5 + profit 20.
-  shares: { bahan: 43, labour: 10, ops: 5, kontingensi: 5, prive: 7, expense: 10, profit: 20 },
-  monthlyExpense: 60000000,
-  monthlyOffice: 10000000,
+  // Prinsip Keuangan Seven Interior (disahkan Owner 2 Januari 2027):
+  // DP 60% = bahan 43 + labour 10 + prive 7. Pelunasan 40% = operasional 2 + biaya tetap (expense) 13,5 + kontingensi 5 + profit 19,5.
+  // (Des 2026: ops 5, biaya tetap 10, profit 20.)
+  shares: { bahan: 43, labour: 10, ops: 2, kontingensi: 5, prive: 7, expense: 13.5, profit: 19.5 },
+  monthlyExpense: 66349500, // pos Expense: gaji tim, gaji direksi, cicilan kendaraan, bagi hasil investor
+  monthlyOffice: 9008767, // pos Operasional: kantor, fasilitas, marketing
   avgProjectValue: 0,
   recoveryMonths: 6,
   slotValue: 30000000,
   slotsPerPeriod: 12,
   baseWorkdays: 26,
-  approvalLimit: 5000000,
+  approvalLimit: 0, // Prinsip Keuangan Jan 2027: semua pengeluaran disetujui Owner
   requireEvidence: true,
   contingencyCapPct: 7,
   emergencyMonths: 1,

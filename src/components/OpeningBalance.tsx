@@ -1,9 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { Landmark, X } from "lucide-react";
 import { useFinance } from "../store/FinanceContext";
-import { ACCOUNTS, computeBalancesAsOf } from "../finance";
+import { computeBalancesAsOf } from "../finance";
 import { shiftPeriod } from "../calendar";
-import { REKENING_LABEL, RekeningType } from "../types";
+import { RekeningType } from "../types";
+
+type BankKey = "BCA" | "REK2" | "REK4";
+const BANKS: { key: BankKey; label: string; note?: string }[] = [
+  { key: "BCA", label: "BCA", note: "Satu rekening: uang masuk yang belum dibagi + operasional" },
+  { key: "REK2", label: "Blu (HPP proyek)" },
+  { key: "REK4", label: "Bank Jago (profit)" },
+];
 import { formatDate, formatRupiah, fromDateInput, toDateInput } from "../utils";
 import { uiConfirm } from "../dialog";
 
@@ -22,7 +29,7 @@ export function OpeningBalance() {
 
   const defaultDate = settings.openingDate ?? shiftPeriod(currentPeriod, -1).end.getTime();
   const [dateStr, setDateStr] = useState(toDateInput(defaultDate));
-  const [values, setValues] = useState<Record<RekeningType, string>>({ REK1: "", REK2: "", REK3: "", REK4: "" });
+  const [values, setValues] = useState<Record<BankKey, string>>({ BCA: "", REK2: "", REK4: "" });
 
   const dateTs = fromDateInput(dateStr);
 
@@ -32,19 +39,29 @@ export function OpeningBalance() {
     [transactions, dateTs],
   );
 
-  const parsed = (k: RekeningType) => {
+  const appBank: Record<BankKey, number> = {
+    BCA: appBalances.REK1 + appBalances.REK3,
+    REK2: appBalances.REK2,
+    REK4: appBalances.REK4,
+  };
+
+  const parsed = (k: BankKey) => {
     const raw = values[k].replace(/[^\d-]/g, "");
     return raw === "" || raw === "-" ? null : Number(raw);
   };
-  const allFilled = ACCOUNTS.every((k) => parsed(k) !== null);
+  const allFilled = BANKS.every((b) => parsed(b.key) !== null);
 
   const save = async () => {
     if (!allFilled) return;
-    const targets = Object.fromEntries(ACCOUNTS.map((k) => [k, parsed(k) as number])) as Record<
-      RekeningType,
-      number
-    >;
-    const totalDiff = ACCOUNTS.reduce((s, k) => s + (targets[k] - appBalances[k]), 0);
+    // BCA dibagi ke dua kantong: uang masuk (REK1) tetap sesuai aplikasi, sisanya kantong operasional (REK3).
+    const bca = parsed("BCA") as number;
+    const targets: Record<RekeningType, number> = {
+      REK1: appBalances.REK1,
+      REK2: parsed("REK2") as number,
+      REK3: bca - appBalances.REK1,
+      REK4: parsed("REK4") as number,
+    };
+    const totalDiff = BANKS.reduce((s, b) => s + ((parsed(b.key) as number) - appBank[b.key]), 0);
     const ok = await uiConfirm(
       `Samakan saldo aplikasi dengan saldo bank per ${formatDate(dateTs, "dd MMM yyyy")}?\n` +
         `Selisih total ${formatRupiah(totalDiff)} akan dicatat sebagai "Saldo Pembukaan" ` +
@@ -89,7 +106,7 @@ export function OpeningBalance() {
               <div>
                 <h3 className="text-lg font-bold text-slate-800">Saldo Pembukaan</h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Isi saldo bank tiap rekening pada tanggal di bawah. Selisih dengan aplikasi dicatat
+                  Isi saldo BCA, Blu, dan Bank Jago pada tanggal di bawah. Selisih dengan aplikasi dicatat
                   sebagai penyesuaian, bukan omset atau biaya.
                 </p>
               </div>
@@ -102,12 +119,13 @@ export function OpeningBalance() {
             <input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} className={inputCls} />
 
             <div className="mt-4 space-y-3">
-              {ACCOUNTS.map((k) => {
+              {BANKS.map(({ key: k, label, note }) => {
                 const target = parsed(k);
-                const diff = target === null ? null : target - appBalances[k];
+                const diff = target === null ? null : target - appBank[k];
                 return (
                   <div key={k}>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">{REKENING_LABEL[k]}</label>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
+                    {note && <p className="text-[10px] text-slate-500 -mt-0.5 mb-1">{note}</p>}
                     <input
                       type="text"
                       inputMode="numeric"
@@ -117,7 +135,7 @@ export function OpeningBalance() {
                       placeholder="Saldo bank (Rp)"
                     />
                     <p className="text-[10px] text-slate-500 mt-1">
-                      Saldo di aplikasi: {formatRupiah(appBalances[k])}
+                      Saldo di aplikasi: {formatRupiah(appBank[k])}
                       {diff !== null && diff !== 0 && (
                         <span className={diff > 0 ? " text-emerald-600 font-semibold" : " text-rose-600 font-semibold"}>
                           {" "}
